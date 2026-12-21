@@ -67,6 +67,31 @@
     } catch (_) {}
   }
 
+  function dedupeEntriesByName(entries) {
+    const byName = new Map();
+    for (const entry of entries) {
+      if (!entry || !entry.name || entry.score <= 0) continue;
+      const key = entry.name.toLowerCase();
+      const prev = byName.get(key);
+      if (!prev) {
+        byName.set(key, Object.assign({}, entry));
+      } else {
+        if (entry.score > prev.score || (entry.score === prev.score && entry.wave > prev.wave)) {
+          prev.score = entry.score;
+          prev.wave = Math.max(prev.wave, entry.wave);
+          prev.name = entry.name;
+          prev.uid = entry.uid;
+        } else {
+          prev.wave = Math.max(prev.wave, entry.wave);
+        }
+        if (entry.isMe) prev.isMe = true;
+      }
+    }
+    return Array.from(byName.values())
+      .sort((a, b) => b.score - a.score || (b.wave || 1) - (a.wave || 1))
+      .slice(0, 25);
+  }
+
   class LeaderboardService {
     constructor() {
       this.localUid = getOrCreateLocalUid();
@@ -144,23 +169,45 @@
 
       const board = loadLocalBoard();
       const list = board[diff] || [];
-      const existing = list.find((e) => e.uid === uid || (e.isLocalSelf && uid === this.localUid));
+      const isSelf = uid === this.localUid || uid === this.cloudUid;
+      const existing = list.find(
+        (e) =>
+          e.uid === uid ||
+          (isSelf && e.isLocalSelf) ||
+          (e.name && e.name.toLowerCase() === cleanName.toLowerCase())
+      );
       if (existing) {
         existing.uid = uid;
         existing.name = cleanName;
         existing.score = Math.max(existing.score, cleanScore);
         existing.wave = Math.max(existing.wave || 1, cleanWave);
+        if (isSelf) existing.isLocalSelf = true;
       } else {
         list.push({
           uid,
           name: cleanName,
           score: cleanScore,
           wave: cleanWave,
-          isLocalSelf: uid === this.localUid || uid === this.cloudUid,
+          isLocalSelf: isSelf,
         });
       }
-      list.sort((a, b) => b.score - a.score || (b.wave || 1) - (a.wave || 1));
-      board[diff] = list.slice(0, 25);
+      // Collapse any leftover local duplicates before saving
+      const collapsed = dedupeEntriesByName(
+        list.map((e) => ({
+          uid: e.uid,
+          name: sanitizeName(e.name) || "SURVIVOR",
+          score: Math.floor(e.score || 0),
+          wave: Math.max(1, Math.floor(e.wave || 1)),
+          isMe: Boolean(e.isLocalSelf),
+        }))
+      ).map((e) => ({
+        uid: e.uid,
+        name: e.name,
+        score: e.score,
+        wave: e.wave,
+        isLocalSelf: e.isMe,
+      }));
+      board[diff] = collapsed;
       saveLocalBoard(board);
     }
 
@@ -288,14 +335,14 @@
             const q = query(
               collection(this.db, `leaderboard_${diff}`),
               orderBy("score", "desc"),
-              limit(25)
+              limit(50)
             );
             const snap = await getDocs(q);
-            const entries = [];
+            const rawEntries = [];
             snap.forEach((docSnap) => {
               const d = docSnap.data();
               if (!d || typeof d.score !== "number") return;
-              entries.push({
+              rawEntries.push({
                 uid: docSnap.id,
                 name: sanitizeName(d.name) || "SURVIVOR",
                 score: Math.floor(d.score),
@@ -303,7 +350,7 @@
                 isMe: docSnap.id === this.cloudUid,
               });
             });
-            return { mode: "cloud", configured: true, entries, error: "" };
+            return { mode: "cloud", configured: true, entries: dedupeEntriesByName(rawEntries), error: "" };
           } catch (err) {
             this.lastError = err && err.message ? err.message : "Could not load global scores";
           }
@@ -312,7 +359,7 @@
 
       const board = loadLocalBoard();
       const myUids = new Set([this.localUid, this.cloudUid].filter(Boolean));
-      const entries = (board[diff] || []).map((e) => ({
+      const rawEntries = (board[diff] || []).map((e) => ({
         uid: e.uid,
         name: sanitizeName(e.name) || "SURVIVOR",
         score: Math.floor(e.score || 0),
@@ -322,7 +369,7 @@
       return {
         mode: "local",
         configured: this.isConfigured(),
-        entries,
+        entries: dedupeEntriesByName(rawEntries),
         error: this.lastError,
       };
     }

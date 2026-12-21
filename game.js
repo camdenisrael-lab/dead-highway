@@ -781,6 +781,8 @@
     }
   }
 
+  const SAMPLE_CALLSIGNS = ["Alex", "Jordan", "Taylor", "Riley", "Morgan", "Casey", "Sam", "Jamie", "Drew", "Avery"];
+
   function ensurePlayerNamePrompt() {
     if (state.playerName && state.playerName.length >= 2) {
       if (overlayName) overlayName.classList.add("hidden");
@@ -790,6 +792,7 @@
       overlayName.classList.remove("hidden");
       if (nameSetupInput) {
         nameSetupInput.value = "";
+        nameSetupInput.placeholder = `e.g. ${SAMPLE_CALLSIGNS[Math.floor(Math.random() * SAMPLE_CALLSIGNS.length)]}`;
         setTimeout(() => nameSetupInput.focus(), 60);
       }
     }
