@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Dead Highway" />
+  <meta name="theme-color" content="#101113" />
+  <title>DEAD HIGHWAY // Interstate 66 Survival</title>
+  <link rel="manifest" href="manifest.json?v=24" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css?v=24" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="Dead Highway Zombie Survival Game"></canvas>
+
+    <!-- Top Tactical HUD -->
+    <header id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-left">
+        <div class="panel health-panel">
+          <div class="panel-header">
+            <span class="label">SQUAD HEALTH</span>
+            <span id="hp-text" class="value">100 / 100</span>
+          </div>
+          <div class="health-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <div id="hp-bar-trail" class="health-bar-trail"></div>
+            <div id="hp-bar-fill" class="health-bar-fill"></div>
+          </div>
+          <div class="stat-pills">
+            <span class="stat-pill" title="Current Weapon">
+              <span class="pill-icon">🔫</span>
+              <span id="stat-weapon">9MM PISTOL</span>
+            </span>
+            <span class="stat-pill" title="Active Soldiers">
+              <span class="pill-icon">🪖</span>
+              <span id="stat-soldiers">1</span>
+            </span>
+            <span class="stat-pill" title="Fire Rate (shots/sec per soldier)">
+              <span class="pill-icon">⚡</span>
+              <span id="stat-firerate">3.2/s</span>
+            </span>
+            <span class="stat-pill" title="Damage per shot">
+              <span class="pill-icon">💥</span>
+              <span id="stat-damage">14</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="highway-sign">
+          <div class="sign-top">INTERSTATE 66 SOUTH • <span id="hud-diff">NORMAL</span> • <span id="hud-timeofday">🌅 DUSK</span></div>
+          <div class="sign-main">
+            <span id="hud-wave">WAVE 1</span>
+            <span class="sign-sep">•</span>
+            <span id="hud-distance">0.0 MI</span>
+            <span class="sign-sep">•</span>
+            <span id="hud-weather">☀️ CLEAR</span>
+          </div>
+        </div>
+        <div id="sandbox-pill" class="sandbox-pill hidden">🧪 SANDBOX MODE • HIGH SCORE NOT SAVED</div>
+      </div>
+
+      <div class="hud-right">
+        <div class="panel score-panel">
+          <div class="score-row">
+            <span class="label">SCORE</span>
+            <span id="hud-score" class="score-val">0</span>
+          </div>
+          <div class="score-row sub">
+            <span class="label">KILLS</span>
+            <span id="hud-kills">0</span>
+            <span class="label">BEST</span>
+            <span id="hud-best">0</span>
+          </div>
+          <div class="overdrive-wrap">
+            <div class="overdrive-top">
+              <span id="hud-streak" class="streak-badge">🔥 x1</span>
+              <span id="hud-overdrive-label" class="od-label">OVERDRIVE 0%</span>
+            </div>
+            <div class="overdrive-track">
+              <div id="hud-overdrive-fill" class="overdrive-fill"></div>
+            </div>
+          </div>
+        </div>
+        <div class="hud-buttons">
+          <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">🔊</button>
+          <button id="btn-pause" class="icon-btn" type="button" title="Pause & Settings (P)" aria-label="Pause & Settings">⏸</button>
+          <button id="btn-admin-hud" class="icon-btn admin-icon hidden" type="button" title="Toggle Admin Controls" aria-label="Admin Controls">🛠</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Zombie Boss Health Bar (visible on boss waves) -->
+    <div id="boss-hud" class="boss-hud hidden" aria-live="assertive">
+      <div class="boss-hud-top">
+        <span id="boss-name" class="boss-name">☠ HIGHWAY TITAN — WAVE 3 BOSS</span>
+        <span class="boss-lethal">⚠ 100% LETHAL CONTACT</span>
+        <span id="boss-hp-text" class="boss-hp-text">1000 / 1000</span>
+      </div>
+      <div class="boss-bar-track">
+        <div id="boss-bar-fill" class="boss-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- Upgrade Stack Indicator (shows which ENTIRE upgrade category will be wiped on next hit) -->
+    <aside id="upgrade-stack-bar" class="upgrade-stack-bar hidden" aria-label="Active Upgrades Order">
+      <div class="stack-header">
+        <span class="stack-title">UPGRADE CATEGORIES</span>
+        <span class="stack-hint">HIT WIPES TOP ENTIRELY</span>
+      </div>
+      <div id="stack-chips" class="stack-chips">
+        <span class="stack-empty">NO UPGRADES YET — CLAIM CRATES AHEAD</span>
+      </div>
+    </aside>
+
+    <!-- Rocket Launcher Ordnance Widget (stacks rounds; double-tap, click, or press R / Right-Click to launch) -->
+    <button id="rocket-widget" class="rocket-widget hidden empty" type="button" title="Fire Rocket Launcher (Double-Tap / R / E / Right-Click)" aria-label="Fire Rocket Launcher">
+      <div class="rocket-top">
+        <span class="rocket-icon">🚀</span>
+        <span class="rocket-title">ROCKET LAUNCHER</span>
+        <span id="rocket-count" class="rocket-count">x0</span>
+      </div>
+      <div class="rocket-sub">
+        <span id="rocket-status">RARE DROP • STACKS ROUNDS</span>
+        <span class="rocket-key">DBL-TAP / <kbd>R</kbd></span>
+      </div>
+    </button>
+
+    <!-- Floating In-Game Admin / Sandbox Controls Drawer (unlocked via Settings -> Admin "3445") -->
+    <aside id="admin-panel" class="admin-panel hidden" aria-label="Admin Sandbox Controls">
+      <div class="admin-header">
+        <span>🛠 ADMIN CONTROLS</span>
+        <button id="btn-admin-close" class="admin-close" type="button" aria-label="Close Admin Panel">✕</button>
+      </div>
+      <div class="admin-note">Using Admin controls disables high-score saving for this run.</div>
+
+      <div class="admin-toggles">
+        <button id="adm-god" class="admin-toggle" type="button">🛡️ GOD MODE: OFF</button>
+        <button id="adm-sandbox" class="admin-toggle" type="button">🧪 SANDBOX: OFF</button>
+        <button id="adm-freeze-spawns" class="admin-toggle" type="button">⏸ PAUSE SPAWNS: OFF</button>
+      </div>
+
+      <div class="admin-grid">
+        <label class="admin-field">
+          <span>WEAPON TIER</span>
+          <select id="adm-weapon">
+            <option value="0">0 — 9MM PISTOL</option>
+            <option value="1">1 — SCRAPYARD SMG</option>
+            <option value="2">2 — RIOT SHOTGUN</option>
+            <option value="3">3 — ASSAULT RIFLE</option>
+            <option value="4">4 — VULCAN MINIGUN</option>
+            <option value="5">5 — RAIL-SHREDDER</option>
+          </select>
+        </label>
+        <label class="admin-field">
+          <span>SOLDIERS</span>
+          <input type="number" id="adm-soldiers" min="1" max="24" value="1" />
+        </label>
+        <label class="admin-field">
+          <span>+FIRE RATE %</span>
+          <input type="number" id="adm-firerate" min="0" max="2000" step="10" value="0" />
+        </label>
+        <label class="admin-field">
+          <span>+DAMAGE</span>
+          <input type="number" id="adm-damage" min="0" max="9999" step="5" value="0" />
+        </label>
+        <label class="admin-field">
+          <span>ROCKETS</span>
+          <input type="number" id="adm-rockets" min="0" max="999" value="0" />
+        </label>
+        <label class="admin-field">
+          <span>HEALTH</span>
+          <input type="number" id="adm-hp" min="1" max="9999" value="100" />
+        </label>
+      </div>
+
+      <div class="admin-actions">
+        <button id="adm-apply" class="mini-btn accent" type="button">APPLY STATS</button>
+        <button id="adm-spawn-boss" class="mini-btn" type="button">☠ SPAWN BOSS</button>
+        <button id="adm-spawn-crate" class="mini-btn" type="button">📦 SPAWN CRATE</button>
+        <button id="adm-weather" class="mini-btn" type="button">🌤 CYCLE WEATHER</button>
+        <button id="adm-daynight" class="mini-btn" type="button">🌗 DAY / NIGHT</button>
+        <button id="adm-spawn-barrels" class="mini-btn" type="button">🛢️ FUEL BARRELS</button>
+        <button id="adm-spawn-choice" class="mini-btn" type="button">🧱 CHOICE WALL</button>
+        <button id="adm-clear-zombies" class="mini-btn danger" type="button">💀 CLEAR HORDE</button>
+      </div>
+    </aside>
+
+    <!-- Dynamic Banner for Horde/Boss Alerts & Upgrade Wipe Warnings -->
+    <div id="alert-banner" class="alert-banner hidden" role="status"></div>
+
+    <!-- Start Overlay -->
+    <section id="overlay-start" class="overlay visible">
+      <div class="modal-card">
+        <div class="hazard-strip"></div>
+        <div class="interstate-badge">I-66 // QUARANTINE HIGHWAY</div>
+        <h1 class="game-title">DEAD HIGHWAY</h1>
+        <button id="start-best-badge" class="start-best-badge hidden" type="button" title="View Top Scores by Difficulty">🏆 <span id="start-best-diff">NORMAL</span> BEST: <span id="start-best-val">0</span></button>
+        <p class="subtitle">
+          Hold the southbound lanes. Shred the incoming horde, blast concrete blockades for upgrades, and stop colossal Highway Bosses before they crush your squad.
+        </p>
+
+        <div class="mechanics-grid">
+          <div class="mech-item">
+            <div class="mech-badge badge-weapon">UPGRADES &amp; BLOCKADES</div>
+            <p>Shoot armored <strong>blockades</strong> to claim <strong>Weapons</strong>, <strong>+Soldiers</strong>, <strong>+Fire Rate</strong>, &amp; <strong>+Damage</strong>.</p>
+          </div>
+          <div class="mech-item">
+            <div class="mech-badge badge-blockade">ZOMBIE BOSSES</div>
+            <p>Every 3 waves a slow, massive <strong>Boss</strong> marches south. Focus fire — contact deals <strong>100% damage</strong>!</p>
+          </div>
+          <div class="mech-item">
+            <div class="mech-badge badge-danger">DAMAGE PENALTY</div>
+            <p>Taking damage drains HP, <strong>wipes your most recent upgrade category</strong>, and always <strong>loses 1 soldier</strong> if you have &gt;1.</p>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+          <span>•</span>
+          <span><strong>Mouse / Drag</strong> Move 2D</span>
+          <span>•</span>
+          <span><kbd>R</kbd> / <strong>Dbl-Tap</strong> Rocket</span>
+          <span>•</span>
+          <span><kbd>Space</kbd> Auto-Fire</span>
+          <span>•</span>
+          <span><kbd>P</kbd> Pause</span>
+        </div>
+
+        <div class="modal-actions start-actions">
+          <button id="btn-start" class="primary-btn" type="button">
+            DEPLOY ON HIGHWAY
+          </button>
+          <button id="btn-open-scores-start" class="secondary-btn" type="button">
+            🏆 TOP SCORES
+          </button>
+          <button id="btn-open-settings-start" class="secondary-btn" type="button">
+            ⚙ SETTINGS
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay (with built-in Settings panel view) -->
+    <section id="overlay-pause" class="overlay hidden">
+      <div class="modal-card compact" id="pause-main-view">
+        <div class="hazard-strip"></div>
+        <h2 class="modal-title">PAUSED</h2>
+        <p class="subtitle">Adjust audio, tweak difficulty, or jump back onto Interstate 66.</p>
+        <div class="modal-actions vertical">
+          <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+          <button id="btn-open-scores-pause" class="secondary-btn" type="button">🏆 TOP SCORES</button>
+          <button id="btn-open-settings-pause" class="secondary-btn" type="button">⚙ SETTINGS (AUDIO &amp; DIFFICULTY)</button>
+          <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART RUN</button>
+          <button id="btn-main-menu-pause" class="secondary-btn" type="button">🏠 MAIN MENU</button>
+        </div>
+      </div>
+
+      <!-- Settings View -->
+      <div class="modal-card settings-card hidden" id="pause-settings-view">
+        <div class="hazard-strip"></div>
+        <div class="interstate-badge">AUDIO MIXER &amp; DIFFICULTY</div>
+        <h2 class="modal-title">SETTINGS</h2>
+
+        <div class="settings-scroll-body">
+          <div class="settings-section">
+          <div class="settings-section-header">
+            <span>AUDIO CHANNELS</span>
+            <button id="btn-test-audio" class="mini-btn" type="button">🔊 TEST AUDIO</button>
+          </div>
+          <div class="audio-status-row">
+            <span id="audio-status-text" class="audio-status-text">ENGINE: READY</span>
+            <div class="audio-meter-track">
+              <div id="audio-meter-fill" class="audio-meter-fill"></div>
+            </div>
+          </div>
+          <p class="audio-hint">If the meter moves with no sound, your preview tab may be muted — open <strong>http://localhost:8842/</strong> in Chrome or Safari.</p>
+
+          <label class="slider-row">
+            <span class="slider-label">Master Volume</span>
+            <input type="range" id="vol-master" min="0" max="100" value="85" />
+            <span id="val-master" class="slider-val">85%</span>
+          </label>
+
+          <label class="slider-row">
+            <span class="slider-label">Weapon Audio</span>
+            <input type="range" id="vol-weapons" min="0" max="100" value="85" />
+            <span id="val-weapons" class="slider-val">85%</span>
+          </label>
+
+          <label class="slider-row">
+            <span class="slider-label">Game Music</span>
+            <input type="range" id="vol-music" min="0" max="100" value="55" />
+            <span id="val-music" class="slider-val">55%</span>
+          </label>
+
+          <label class="slider-row">
+            <span class="slider-label">Zombie &amp; Hit SFX</span>
+            <input type="range" id="vol-zombies" min="0" max="100" value="80" />
+            <span id="val-zombies" class="slider-val">80%</span>
+          </label>
+
+          <label class="slider-row">
+            <span class="slider-label">Walking Sounds</span>
+            <input type="range" id="vol-footsteps" min="0" max="100" value="55" />
+            <span id="val-footsteps" class="slider-val">55%</span>
+          </label>
+
+          <label class="slider-row">
+            <span class="slider-label">Damage &amp; Alerts</span>
+            <input type="range" id="vol-damage" min="0" max="100" value="90" />
+            <span id="val-damage" class="slider-val">90%</span>
+          </label>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-header">
+            <span>DIFFICULTY</span>
+          </div>
+          <div class="difficulty-group" role="radiogroup" aria-label="Game Difficulty">
+            <button type="button" class="diff-btn" data-diff="easy">
+              <strong>EASY</strong>
+              <span>Lower HP &amp; Slower Horde</span>
+            </button>
+            <button type="button" class="diff-btn active" data-diff="normal">
+              <strong>NORMAL</strong>
+              <span>Balanced Highway Survival</span>
+            </button>
+            <button type="button" class="diff-btn" data-diff="hard">
+              <strong>HARD</strong>
+              <span>Tanky Horde &amp; Fierce Bosses</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-header">
+            <span>ADMIN &amp; SANDBOX</span>
+            <span id="admin-lock-badge" class="admin-lock-badge">🔒 LOCKED</span>
+          </div>
+          <div id="admin-locked-area">
+            <button id="btn-admin-unlock-open" class="secondary-btn small-btn" type="button">🔐 ADMIN ACCESS</button>
+            <div id="admin-password-box" class="admin-password-box hidden">
+              <input id="admin-password-input" type="password" inputmode="numeric" maxlength="12" placeholder="Enter Admin Password" autocomplete="off" />
+              <button id="btn-admin-submit" class="mini-btn accent" type="button">UNLOCK</button>
+            </div>
+            <p id="admin-auth-msg" class="admin-auth-msg hidden"></p>
+          </div>
+          <div id="admin-unlocked-area" class="admin-unlocked-area hidden">
+            <p class="admin-unlocked-hint">Admin controls active! Use the 🛠 button in-game or launch Sandbox below to test upgrades without affecting top scores.</p>
+            <div class="admin-settings-btns">
+              <button id="btn-launch-sandbox" class="mini-btn accent" type="button">🧪 LAUNCH ADMIN SANDBOX</button>
+              <button id="btn-admin-lock" class="mini-btn danger" type="button">🔒 LOCK ADMIN</button>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <div class="modal-actions settings-footer">
+          <button id="btn-settings-back" class="primary-btn" type="button">DONE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Top Scores by Difficulty Overlay -->
+    <section id="overlay-scores" class="overlay hidden">
+      <div class="modal-card compact-wide">
+        <div class="hazard-strip"></div>
+        <div class="interstate-badge">INTERSTATE 66 // PERSONAL RECORDS</div>
+        <h2 class="modal-title">TOP SCORES</h2>
+        <p class="subtitle">Each difficulty saves its own high score &amp; highest wave. Tap a difficulty to select it.</p>
+
+        <div class="scores-grid">
+          <button type="button" class="score-diff-card" data-score-diff="easy">
+            <div class="sdc-header">
+              <span class="sdc-name easy">EASY</span>
+              <span class="sdc-active-tag hidden">ACTIVE</span>
+            </div>
+            <div id="best-score-easy" class="sdc-score">0</div>
+            <div id="best-wave-easy" class="sdc-wave">BEST WAVE: —</div>
+          </button>
+
+          <button type="button" class="score-diff-card" data-score-diff="normal">
+            <div class="sdc-header">
+              <span class="sdc-name normal">NORMAL</span>
+              <span class="sdc-active-tag hidden">ACTIVE</span>
+            </div>
+            <div id="best-score-normal" class="sdc-score">0</div>
+            <div id="best-wave-normal" class="sdc-wave">BEST WAVE: —</div>
+          </button>
+
+          <button type="button" class="score-diff-card" data-score-diff="hard">
+            <div class="sdc-header">
+              <span class="sdc-name hard">HARD</span>
+              <span class="sdc-active-tag hidden">ACTIVE</span>
+            </div>
+            <div id="best-score-hard" class="sdc-score">0</div>
+            <div id="best-wave-hard" class="sdc-wave">BEST WAVE: —</div>
+          </button>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-scores-close" class="primary-btn" type="button">BACK</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section id="overlay-gameover" class="overlay hidden">
+      <div class="modal-card">
+        <div class="hazard-strip danger"></div>
+        <div class="interstate-badge danger">OVERRUN // SIGNAL LOST</div>
+        <h2 class="modal-title danger-text">SQUAD WIPED OUT</h2>
+        <p id="gameover-cause" class="subtitle">The highway claimed another convoy.</p>
+
+        <div class="summary-grid">
+          <div class="summary-stat">
+            <span class="s-label">FINAL SCORE</span>
+            <span id="go-score" class="s-value accent">0</span>
+          </div>
+          <div class="summary-stat">
+            <span id="go-best-label" class="s-label">HIGH SCORE</span>
+            <span id="go-best" class="s-value">0</span>
+          </div>
+          <div class="summary-stat">
+            <span class="s-label">ZOMBIES KILLED</span>
+            <span id="go-kills" class="s-value">0</span>
+          </div>
+          <div class="summary-stat">
+            <span class="s-label">WAVE / MILES</span>
+            <span id="go-wave" class="s-value">W1 • 0.0 MI</span>
+          </div>
+          <div class="summary-stat">
+            <span class="s-label">BOSSES SLAIN</span>
+            <span id="go-bosses" class="s-value">0</span>
+          </div>
+          <div class="summary-stat">
+            <span class="s-label">UPGRADES WIPED</span>
+            <span id="go-lost" class="s-value danger-text">0</span>
+          </div>
+        </div>
+
+        <div id="go-sandbox-note" class="sandbox-note hidden">🧪 Admin / Sandbox was active — High Score was not modified.</div>
+
+        <div class="modal-actions">
+          <button id="btn-restart" class="primary-btn" type="button">RETRY HIGHWAY</button>
+          <button id="btn-main-menu-go" class="secondary-btn" type="button">🏠 MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="audio.js?v=24"></script>
+  <script src="game.js?v=24"></script>
+</body>
+</html>
