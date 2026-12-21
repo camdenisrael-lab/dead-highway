@@ -1510,7 +1510,7 @@
   }
 
   function openSettings(from) {
-    sound.init();
+    sound.unlock(true);
     state.settingsReturnTo = from;
     if (from === "start") {
       overlayStart.classList.add("hidden");
@@ -1532,7 +1532,7 @@
 
   // ==================== START / PAUSE / MAIN MENU / GAME OVER ====================
   function startNewRun(asSandbox) {
-    sound.init();
+    sound.unlock(true);
     sound.setBossMode(false);
     sound.startMusic();
 
@@ -5039,12 +5039,20 @@
   // ==================== INPUT LISTENERS ====================
   window.addEventListener("resize", resize);
 
-  // Unlock Web Audio reliably on any first gesture
-  const unlockAudioOnce = () => {
-    sound.init();
+  // Unlock Web Audio reliably on iOS Safari, standalone iPhone Home Screen PWAs, and Desktop.
+  // iOS specifically trusts touchend/click/keydown to create & activate AudioContext;
+  // touchstart/pointerdown only resume an existing context so iOS never locks a newborn context!
+  const unlockAudioStrong = () => {
+    sound.unlock(true);
   };
-  window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
-  window.addEventListener("keydown", unlockAudioOnce, { passive: true });
+  const unlockAudioSoft = () => {
+    sound.unlock(false);
+  };
+  window.addEventListener("touchend", unlockAudioStrong, { capture: true, passive: true });
+  window.addEventListener("click", unlockAudioStrong, { capture: true, passive: true });
+  window.addEventListener("keydown", unlockAudioStrong, { capture: true, passive: true });
+  window.addEventListener("touchstart", unlockAudioSoft, { capture: true, passive: true });
+  window.addEventListener("pointerdown", unlockAudioSoft, { capture: true, passive: true });
 
   window.addEventListener("keydown", (e) => {
     // Ignore hotkeys when typing into Admin password or Admin stat inputs
@@ -5110,7 +5118,7 @@
   });
 
   canvas.addEventListener("pointerdown", (e) => {
-    sound.init();
+    sound.unlock(e.pointerType !== "touch");
     if (state.mode !== "playing") return;
     if (e.button === 2) {
       fireRocket();
@@ -5214,8 +5222,14 @@
   window.addEventListener("pagehide", flushBest);
   window.addEventListener("beforeunload", flushBest);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flushBest();
+    if (document.visibilityState === "hidden") {
+      flushBest();
+    } else if (document.visibilityState === "visible") {
+      sound.resumeIfNeeded();
+    }
   });
+  window.addEventListener("pageshow", () => sound.resumeIfNeeded());
+  window.addEventListener("focus", () => sound.resumeIfNeeded());
 
   // Register Offline PWA Service Worker (works on HTTPS & localhost)
   if ("serviceWorker" in navigator) {

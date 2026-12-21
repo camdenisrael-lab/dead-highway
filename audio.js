@@ -42,6 +42,48 @@
 
       // Cached noise buffer
       this.sharedNoise = null;
+
+      // iOS Safari / Standalone Home Screen PWA unlock helpers
+      this.silentAudioEl = null;
+      this.iosUnlocked = false;
+      this.lastUnlockCheckTime = 0;
+      this.lastCtxTimeAtUnlock = 0;
+    }
+
+    _configureAudioSession() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+          navigator.audioSession.type = "playback";
+        }
+      } catch (_) {}
+    }
+
+    _kickSilentHtmlAudio() {
+      try {
+        if (!this.silentAudioEl) {
+          const el = document.createElement("audio");
+          el.setAttribute("playsinline", "");
+          el.setAttribute("webkit-playsinline", "");
+          el.preload = "auto";
+          el.volume = 0.01;
+          // 44-byte valid silent PCM WAV to wake iOS CoreAudio in standalone PWA & silent-switch mode
+          el.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+          this.silentAudioEl = el;
+        }
+        const p = this.silentAudioEl.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch (_) {}
+    }
+
+    _playSilentWebAudioPulse() {
+      if (!this.ctx) return;
+      try {
+        const buf = this.ctx.createBuffer(1, 1, this.ctx.sampleRate || 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch (_) {}
     }
 
     _loadVolumes() {
@@ -60,11 +102,27 @@
       } catch (_) {}
     }
 
+    _resetThrottles() {
+      this.lastShotAt = -10;
+      this.lastZombieHitAt = -10;
+      this.lastBlockadeHitAt = -10;
+      this.lastGroanAt = -10;
+      this.lastStepAt = -10;
+    }
+
     init() {
+      this._configureAudioSession();
+
+      // If previous context was closed, recreate it cleanly
+      if (this.ctx && this.ctx.state === "closed") {
+        this.ctx = null;
+      }
+
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return false;
         this.ctx = new AudioCtx();
+        this._resetThrottles();
 
         // Master compressor/limiter -> makeup gain -> master gain -> analyser -> speakers
         this.compressor = this.ctx.createDynamicsCompressor();
@@ -87,12 +145,16 @@
         this.masterGain.connect(this.analyser);
         this.analyser.connect(this.ctx.destination);
 
-        // Create category buses
+        // Create category buses with immediate initial gain values (never stuck at 0 on suspended iOS ctx)
         for (const ch of ["weapons", "music", "zombies", "footsteps", "damage"]) {
           const g = this.ctx.createGain();
+          const initVal = this.volumes[ch] !== undefined ? this.volumes[ch] : 0.8;
+          g.gain.setValueAtTime(initVal, this.ctx.currentTime);
           g.connect(this.compressor);
           this.buses[ch] = g;
         }
+        const initMaster = this.muted ? 0 : this.volumes.master;
+        this.masterGain.gain.setValueAtTime(initMaster, this.ctx.currentTime);
 
         // Prebuild 1.2s white noise buffer
         const len = Math.floor(this.ctx.sampleRate * 1.2);
@@ -102,13 +164,102 @@
           data[i] = Math.random() * 2 - 1;
         }
 
-        this.applyVolumes();
+        // Automatically recover when iOS transitions out of 'interrupted' / 'suspended'
+        this.ctx.onstatechange = () => {
+          if (this.ctx && this.ctx.state === "running") {
+            this.iosUnlocked = true;
+            this.applyVolumes();
+          }
+        };
       }
 
-      if (this.ctx.state === "suspended") {
+      // Handle BOTH 'suspended' and iOS-specific 'interrupted' state
+      if (this.ctx.state !== "running") {
         this.ctx.resume().catch(() => {});
       }
       return true;
+    }
+
+    // Called inside trusted user gestures (touchend, click, touchstart, keydown)
+    unlock(isStrongGesture) {
+      this._configureAudioSession();
+      const nowMs = Date.now();
+
+      // Detect iOS standalone PWA "zombie AudioContext" (stuck suspended/interrupted or clock frozen at 0)
+      if (
+        isStrongGesture &&
+        this.ctx &&
+        this.lastUnlockCheckTime > 0 &&
+        nowMs - this.lastUnlockCheckTime > 450 &&
+        (this.ctx.state !== "running" ||
+          (this.ctx.currentTime === 0 && this.lastCtxTimeAtUnlock === 0))
+      ) {
+        this.forceReset();
+        return true;
+      }
+
+      // On iOS, wait for a trusted gesture (touchend/click/keydown) to construct the AudioContext
+      if (!this.ctx && !isStrongGesture) {
+        return false;
+      }
+
+      const ok = this.init();
+      if (!ok || !this.ctx) return false;
+
+      if (!this.iosUnlocked || this.ctx.state !== "running") {
+        this._kickSilentHtmlAudio();
+        this._playSilentWebAudioPulse();
+        this.ctx
+          .resume()
+          .then(() => {
+            this.iosUnlocked = true;
+            this.applyVolumes();
+          })
+          .catch(() => {});
+      }
+
+      this.lastUnlockCheckTime = nowMs;
+      this.lastCtxTimeAtUnlock = this.ctx.currentTime;
+      return true;
+    }
+
+    resumeIfNeeded() {
+      if (!this.ctx) return;
+      this._configureAudioSession();
+      if (this.ctx.state !== "running") {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+
+    forceReset() {
+      const wasPlayingMusic = this.musicPlaying;
+      const wasBoss = this.bossMode;
+      if (this.ctx) {
+        try {
+          this.ctx.onstatechange = null;
+          this.ctx.close();
+        } catch (_) {}
+      }
+      this.ctx = null;
+      this.masterGain = null;
+      this.compressor = null;
+      this.analyser = null;
+      this.buses = {};
+      this.iosUnlocked = false;
+      this.lastUnlockCheckTime = 0;
+      this.lastCtxTimeAtUnlock = 0;
+      this._resetThrottles();
+
+      this.init();
+      this._kickSilentHtmlAudio();
+      this._playSilentWebAudioPulse();
+      if (this.ctx && this.ctx.state !== "running") {
+        this.ctx.resume().catch(() => {});
+      }
+      if (wasPlayingMusic) {
+        this.startMusic();
+        this.setBossMode(wasBoss);
+      }
     }
 
     applyVolumes() {
@@ -162,13 +313,14 @@
 
     _ready() {
       if (this.muted) return false;
-      if (!this.ctx) this.init();
-      if (!this.ctx) return false;
-      if (this.ctx.state === "suspended") {
+      // Never lazily construct AudioContext outside a user gesture, and never flood
+      // a suspended/interrupted iOS WebKit context with queued nodes at t=0!
+      if (!this.ctx || this.ctx.state === "closed") return false;
+      if (this.ctx.state !== "running") {
         this.ctx.resume().catch(() => {});
+        return false;
       }
-      // Allow scheduling even while resuming so first click/shot plays right as context wakes
-      return this.ctx.state === "running" || this.ctx.state === "suspended";
+      return true;
     }
 
     _makeNoise(durationSec, offsetSec) {
@@ -891,8 +1043,12 @@
     }
 
     playTestChime() {
-      this.init();
-      if (this.ctx && this.ctx.state === "suspended") {
+      if (this.ctx && (this.ctx.state !== "running" || this.ctx.currentTime === 0)) {
+        this.forceReset();
+      } else {
+        this.unlock(true);
+      }
+      if (this.ctx && this.ctx.state !== "running") {
         this.ctx.resume().then(() => {
           this.playShot(2);
           setTimeout(() => this.playUpgradeCollect(), 180);
