@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-title" content="Dead Highway" />
   <meta name="theme-color" content="#101113" />
   <title>DEAD HIGHWAY // Interstate 66 Survival</title>
-  <link rel="manifest" href="manifest.json?v=25" />
+  <link rel="manifest" href="manifest.json?v=26" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="styles.css?v=25" />
+  <link rel="stylesheet" href="styles.css?v=26" />
 </head>
 <body>
   <div id="game-shell">
@@ -196,14 +196,18 @@
 
     <!-- Start Overlay -->
     <section id="overlay-start" class="overlay visible">
-      <div class="modal-card">
+      <div class="modal-card start-card">
         <div class="hazard-strip"></div>
-        <div class="interstate-badge">I-66 // QUARANTINE HIGHWAY</div>
-        <h1 class="game-title">DEAD HIGHWAY</h1>
-        <button id="start-best-badge" class="start-best-badge hidden" type="button" title="View Top Scores by Difficulty">🏆 <span id="start-best-diff">NORMAL</span> BEST: <span id="start-best-val">0</span></button>
-        <p class="subtitle">
-          Hold the southbound lanes. Shred the incoming horde, blast concrete blockades for upgrades, and stop colossal Highway Bosses before they crush your squad.
-        </p>
+
+        <div class="start-hero">
+          <img src="icons/icon-192.png" class="start-emblem" alt="Dead Highway Route 66 Emblem" />
+          <div class="interstate-badge">I-66 // QUARANTINE HIGHWAY</div>
+          <h1 class="game-title">DEAD HIGHWAY</h1>
+          <button id="start-best-badge" class="start-best-badge hidden" type="button" title="View Top Scores by Difficulty">🏆 <span id="start-best-diff">NORMAL</span> BEST: <span id="start-best-val">0</span></button>
+          <p class="subtitle">
+            Hold the southbound lanes. Shred the incoming horde, blast concrete blockades for upgrades, and stop colossal Highway Bosses before they crush your squad.
+          </p>
+        </div>
 
         <div class="mechanics-grid">
           <div class="mech-item">
@@ -220,17 +224,19 @@
           </div>
         </div>
 
-        <div class="controls-bar">
-          <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
-          <span>•</span>
-          <span><strong>Mouse / Drag</strong> Move 2D</span>
-          <span>•</span>
-          <span><kbd>R</kbd> / <strong>Dbl-Tap</strong> Rocket</span>
-          <span>•</span>
-          <span><kbd>Space</kbd> Auto-Fire</span>
-          <span>•</span>
-          <span><kbd>P</kbd> Pause</span>
-        </div>
+        <button id="btn-start-controls-preview" class="controls-preview-card" type="button" title="Open Controls Settings">
+          <div class="cpc-top">
+            <span class="cpc-label">🎮 CONTROLS • <strong id="start-control-mode-label">RELATIVE DRAG</strong></span>
+            <span class="cpc-change">CHANGE ▸</span>
+          </div>
+          <div class="cpc-items">
+            <span><strong>Move 2D:</strong> <span id="start-control-move-hint">Slide / WASD</span></span>
+            <span>•</span>
+            <span><strong>Rocket:</strong> Dbl-Tap / <kbd>R</kbd></span>
+            <span>•</span>
+            <span><strong>Fire:</strong> Auto</span>
+          </div>
+        </button>
 
         <div class="modal-actions start-actions">
           <button id="btn-start" class="primary-btn" type="button">
@@ -255,7 +261,7 @@
         <div class="modal-actions vertical">
           <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
           <button id="btn-open-scores-pause" class="secondary-btn" type="button">🏆 TOP SCORES</button>
-          <button id="btn-open-settings-pause" class="secondary-btn" type="button">⚙ SETTINGS (AUDIO &amp; DIFFICULTY)</button>
+          <button id="btn-open-settings-pause" class="secondary-btn" type="button">⚙ SETTINGS &amp; CONTROLS</button>
           <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART RUN</button>
           <button id="btn-main-menu-pause" class="secondary-btn" type="button">🏠 MAIN MENU</button>
         </div>
@@ -264,7 +270,7 @@
       <!-- Settings View -->
       <div class="modal-card settings-card hidden" id="pause-settings-view">
         <div class="hazard-strip"></div>
-        <div class="interstate-badge">AUDIO MIXER &amp; DIFFICULTY</div>
+        <div class="interstate-badge">AUDIO • DIFFICULTY • CONTROLS</div>
         <h2 class="modal-title">SETTINGS</h2>
 
         <div class="settings-scroll-body">
@@ -335,6 +341,49 @@
               <strong>HARD</strong>
               <span>Tanky Horde &amp; Fierce Bosses</span>
             </button>
+          </div>
+        </div>
+
+        <div class="settings-section" id="settings-controls-section">
+          <div class="settings-section-header">
+            <span>🎮 CONTROLS</span>
+            <span id="controls-active-pill" class="controls-active-pill">RELATIVE DRAG</span>
+          </div>
+
+          <div class="control-mode-group" role="radiogroup" aria-label="Touch Control Mode">
+            <button type="button" class="ctrl-mode-btn active" data-ctrl="drag">
+              <div class="cmb-head">
+                <strong>RELATIVE DRAG</strong>
+                <span class="cmb-tag current">CURRENT</span>
+              </div>
+              <span class="cmb-desc">Slide anywhere to steer smoothly from your thumb's starting spot. Steady &amp; precise.</span>
+            </button>
+            <button type="button" class="ctrl-mode-btn" data-ctrl="direct">
+              <div class="cmb-head">
+                <strong>DIRECT FOLLOW</strong>
+                <span class="cmb-tag rec">RECOMMENDED</span>
+              </div>
+              <span class="cmb-desc">Tap or hold any lane—squad zips right above your finger for instant cross-lane dodges.</span>
+            </button>
+          </div>
+
+          <div class="controls-ref-list" aria-label="Controls Reference">
+            <div class="ctrl-ref-row">
+              <span class="ctrl-ref-action">Move Squad (2D)</span>
+              <span class="ctrl-ref-bind">Touch / Drag • <kbd>WASD</kbd> / <kbd>Arrows</kbd> / Mouse</span>
+            </div>
+            <div class="ctrl-ref-row">
+              <span class="ctrl-ref-action">Fire Weapons</span>
+              <span class="ctrl-ref-bind">Auto-Fire ON • <kbd>Space</kbd> Toggle</span>
+            </div>
+            <div class="ctrl-ref-row">
+              <span class="ctrl-ref-action">Launch Rocket</span>
+              <span class="ctrl-ref-bind"><strong>Double-Tap</strong> / Tap 🚀 • <kbd>R</kbd> / R-Click</span>
+            </div>
+            <div class="ctrl-ref-row">
+              <span class="ctrl-ref-action">Pause / Mute</span>
+              <span class="ctrl-ref-bind">Tap ⏸ / 🔊 • <kbd>P</kbd> / <kbd>Esc</kbd> / <kbd>M</kbd></span>
+            </div>
           </div>
         </div>
 
@@ -455,7 +504,7 @@
     </section>
   </div>
 
-  <script src="audio.js?v=25"></script>
-  <script src="game.js?v=25"></script>
+  <script src="audio.js?v=26"></script>
+  <script src="game.js?v=26"></script>
 </body>
 </html>

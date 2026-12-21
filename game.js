@@ -88,6 +88,12 @@
   const btnPause = document.getElementById("btn-pause");
   const btnAdminHud = document.getElementById("btn-admin-hud");
   const diffButtons = Array.from(document.querySelectorAll(".diff-btn"));
+  const controlButtons = Array.from(document.querySelectorAll(".ctrl-mode-btn"));
+  const controlsActivePillEl = document.getElementById("controls-active-pill");
+  const startControlModeLabelEl = document.getElementById("start-control-mode-label");
+  const startControlMoveHintEl = document.getElementById("start-control-move-hint");
+  const btnStartControlsPreview = document.getElementById("btn-start-controls-preview");
+  const settingsControlsSectionEl = document.getElementById("settings-controls-section");
 
   // Admin & Sandbox UI elements
   const adminLockBadgeEl = document.getElementById("admin-lock-badge");
@@ -127,6 +133,7 @@
 
   const STORAGE_BEST_BY_DIFF_KEY = "dead_highway_best_scores_v3";
   const STORAGE_DIFF_KEY = "dead_highway_difficulty_v1";
+  const STORAGE_CONTROL_KEY = "dead_highway_control_mode_v1";
 
   // ==================== OPTION C GRAPHIC-NOVEL SPRITE ASSETS ====================
   const SPRITE_MANIFEST = {
@@ -771,7 +778,7 @@
     }
   }
 
-  // Load saved difficulty
+  // Load saved difficulty & touch control mode
   function loadDifficulty() {
     try {
       const saved = localStorage.getItem(STORAGE_DIFF_KEY);
@@ -781,12 +788,22 @@
     }
   }
 
+  function loadControlMode() {
+    try {
+      const saved = localStorage.getItem(STORAGE_CONTROL_KEY);
+      return saved === "direct" ? "direct" : "drag";
+    } catch (_) {
+      return "drag";
+    }
+  }
+
   // Game State
   const state = {
     mode: "start", // 'start' | 'playing' | 'paused' | 'gameover'
     settingsReturnTo: "pause", // 'pause' | 'start'
     scoresReturnTo: "start", // 'start' | 'pause'
     difficulty: loadDifficulty(),
+    controlMode: loadControlMode(), // 'drag' (Relative Drag) | 'direct' (Direct Touch-Follow)
     time: 0,
     scrollOffset: 0,
     roadSpeed: 175,
@@ -1259,10 +1276,20 @@
       const key = btn.getAttribute("data-diff");
       btn.classList.toggle("active", key === state.difficulty);
       btn.addEventListener("click", () => {
-        sound.init();
+        sound.unlock(true);
         setDifficulty(key);
       });
     });
+
+    controlButtons.forEach((btn) => {
+      const modeKey = btn.getAttribute("data-ctrl");
+      btn.classList.toggle("active", modeKey === state.controlMode);
+      btn.addEventListener("click", () => {
+        sound.unlock(true);
+        setControlMode(modeKey);
+      });
+    });
+    syncControlModeUI();
 
     btnTestAudio.addEventListener("click", () => {
       sound.playTestChime();
@@ -1509,7 +1536,29 @@
     syncScoresModal();
   }
 
-  function openSettings(from) {
+  function setControlMode(modeKey) {
+    const clean = modeKey === "direct" ? "direct" : "drag";
+    state.controlMode = clean;
+    try {
+      localStorage.setItem(STORAGE_CONTROL_KEY, clean);
+    } catch (_) {}
+    syncControlModeUI();
+  }
+
+  function syncControlModeUI() {
+    const isDirect = state.controlMode === "direct";
+    const label = isDirect ? "DIRECT FOLLOW" : "RELATIVE DRAG";
+    controlButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-ctrl") === state.controlMode);
+    });
+    if (controlsActivePillEl) controlsActivePillEl.textContent = label;
+    if (startControlModeLabelEl) startControlModeLabelEl.textContent = label;
+    if (startControlMoveHintEl) {
+      startControlMoveHintEl.textContent = isDirect ? "Tap/Hold Road / WASD" : "Slide / WASD";
+    }
+  }
+
+  function openSettings(from, scrollToControls) {
     sound.unlock(true);
     state.settingsReturnTo = from;
     if (from === "start") {
@@ -1518,6 +1567,11 @@
     }
     pauseMainView.classList.add("hidden");
     pauseSettingsView.classList.remove("hidden");
+    if (scrollToControls && settingsControlsSectionEl) {
+      requestAnimationFrame(() => {
+        settingsControlsSectionEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
   }
 
   function closeSettings() {
@@ -2987,11 +3041,19 @@
       const diffY = targetY - p.y;
       const dist = Math.hypot(diffX, diffY);
       if (dist > 0.5) {
-        // Fast, silky follow so sliding forward/back to grab upgrades feels instant
-        const maxStep = p.moveSpeed * (input.touchActive ? 2.4 : 1.65) * dt;
+        // Fast, silky follow so sliding or tapping to dodge wrecks & grab upgrades feels instant
+        const speedMult =
+          state.controlMode === "direct" && (input.touchActive || isCompactPhone())
+            ? 2.85
+            : input.touchActive
+            ? 2.4
+            : 1.65;
+        const maxStep = p.moveSpeed * speedMult * dt;
         const step = Math.min(dist, maxStep);
         p.x += (diffX / dist) * step;
         p.y += (diffY / dist) * step;
+      } else if (!input.touchActive && state.controlMode === "direct") {
+        input.pointerActive = false;
       }
     }
     p.x = clamp(p.x, minX, maxX);
@@ -4413,7 +4475,11 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-      ctx.fillText("✥  SLIDE ANY DIRECTION TO MOVE  ✥", view.width / 2, view.height - 76);
+      const hintText =
+        state.controlMode === "direct"
+          ? "✥  TAP OR DRAG ROAD TO MOVE • DBL-TAP ROCKET  ✥"
+          : "✥  SLIDE ANY DIRECTION TO MOVE • DBL-TAP ROCKET  ✥";
+      ctx.fillText(hintText, view.width / 2, view.height - 76);
       ctx.restore();
     }
   }
@@ -5108,8 +5174,14 @@
     if (e.pointerType === "touch") {
       if (!input.touchActive || e.pointerId !== input.touchId) return;
       input.pointerActive = true;
-      input.pointerX = input.playerStartX + (e.clientX - input.touchStartX) * 1.15;
-      input.pointerY = input.playerStartY + (e.clientY - input.touchStartY) * 1.15;
+      if (state.controlMode === "direct") {
+        const fingerOffset = isCompactPhone() ? 78 : 54;
+        input.pointerX = e.clientX;
+        input.pointerY = e.clientY - fingerOffset;
+      } else {
+        input.pointerX = input.playerStartX + (e.clientX - input.touchStartX) * 1.15;
+        input.pointerY = input.playerStartY + (e.clientY - input.touchStartY) * 1.15;
+      }
     } else {
       input.pointerActive = true;
       input.pointerX = e.clientX;
@@ -5150,8 +5222,14 @@
         input.playerStartX = state.player.x;
         input.playerStartY = state.player.y;
         input.pointerActive = true;
-        input.pointerX = state.player.x;
-        input.pointerY = state.player.y;
+        if (state.controlMode === "direct") {
+          const fingerOffset = isCompactPhone() ? 78 : 54;
+          input.pointerX = e.clientX;
+          input.pointerY = e.clientY - fingerOffset;
+        } else {
+          input.pointerX = state.player.x;
+          input.pointerY = state.player.y;
+        }
       }
     } else {
       input.pointerActive = true;
@@ -5177,7 +5255,10 @@
     if (input.touchActive && e.pointerId === input.touchId) {
       input.touchActive = false;
       input.touchId = null;
-      input.pointerActive = false;
+      // In Relative Drag, stop immediately on finger lift; in Direct Follow, finish gliding to the tapped lane!
+      if (state.controlMode !== "direct") {
+        input.pointerActive = false;
+      }
     }
   };
   window.addEventListener("pointerup", endPointer);
@@ -5191,8 +5272,11 @@
   btnMainMenuGo.addEventListener("click", returnToMainMenu);
   btnPause.addEventListener("click", togglePause);
 
-  btnOpenSettingsStart.addEventListener("click", () => openSettings("start"));
-  btnOpenSettingsPause.addEventListener("click", () => openSettings("pause"));
+  btnOpenSettingsStart.addEventListener("click", () => openSettings("start", false));
+  btnOpenSettingsPause.addEventListener("click", () => openSettings("pause", false));
+  if (btnStartControlsPreview) {
+    btnStartControlsPreview.addEventListener("click", () => openSettings("start", true));
+  }
   btnSettingsBack.addEventListener("click", closeSettings);
 
   if (btnOpenScoresStart) btnOpenScoresStart.addEventListener("click", () => openScoresModal("start"));

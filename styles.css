@@ -900,6 +900,220 @@ body {
   );
 }
 
+.start-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.start-emblem {
+  width: 62px;
+  height: 62px;
+  border-radius: 14px;
+  margin-bottom: 8px;
+  border: 2px solid rgba(245, 158, 11, 0.55);
+  box-shadow: 0 6px 20px rgba(249, 115, 22, 0.32), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  object-fit: cover;
+}
+
+.controls-preview-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 12px;
+  margin-bottom: 18px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.controls-preview-card:hover {
+  background: rgba(245, 158, 11, 0.11);
+  border-color: rgba(245, 158, 11, 0.65);
+  transform: translateY(-1px);
+}
+
+.cpc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.cpc-top strong {
+  color: var(--amber-bright);
+}
+
+.cpc-change {
+  font-weight: 800;
+  color: #38bdf8;
+  font-size: 10px;
+}
+
+.cpc-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #d1d5db;
+}
+
+.cpc-items kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.controls-active-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: var(--amber-bright);
+}
+
+.control-mode-group {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.ctrl-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.ctrl-mode-btn.active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: #f59e0b;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.24);
+}
+
+.cmb-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cmb-head strong {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: #ffffff;
+}
+
+.cmb-tag {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.cmb-tag.current {
+  background: rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+
+.cmb-tag.rec {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+}
+
+.cmb-desc {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.controls-ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ctrl-ref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  padding: 3px 2px;
+}
+
+.ctrl-ref-action {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #e5e7eb;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.ctrl-ref-bind {
+  color: var(--text-muted);
+  text-align: right;
+  font-size: 10.5px;
+}
+
+.ctrl-ref-bind strong {
+  color: #fde68a;
+}
+
+.ctrl-ref-bind kbd {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
 .interstate-badge {
   display: inline-block;
   margin-top: 6px;
@@ -1465,66 +1679,127 @@ kbd {
     text-align: center;
   }
   .overlay {
-    padding: calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
+    padding: calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));
   }
   .modal-card {
     padding: 16px 14px 14px;
-    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  /* Fill the full iPhone screen cleanly with balanced top-to-bottom spacing (no huge gaps!) */
+  .modal-card.start-card {
+    min-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 20px 16px 18px;
+    gap: 10px;
+  }
+  .start-emblem {
+    width: 68px;
+    height: 68px;
+    border-radius: 16px;
+    margin-bottom: 10px;
   }
   .interstate-badge {
-    margin-top: 2px;
+    margin-top: 0;
     margin-bottom: 6px;
-    font-size: 9.5px;
-    padding: 3px 8px;
+    font-size: 10px;
+    padding: 3px 9px;
   }
   .game-title {
-    font-size: 34px;
-    margin-bottom: 6px;
+    font-size: clamp(36px, 10.5vw, 46px);
+    margin-bottom: 8px;
   }
   .modal-title {
     font-size: 26px;
     margin-bottom: 6px;
   }
   .subtitle {
-    font-size: 12px;
-    line-height: 1.35;
-    margin-bottom: 10px;
+    font-size: 13px;
+    line-height: 1.42;
+    margin-bottom: 4px;
   }
   .start-best-badge {
     margin-bottom: 8px;
-    padding: 4px 11px;
-    font-size: 11px;
+    padding: 5px 13px;
+    font-size: 12px;
   }
   .mechanics-grid {
     grid-template-columns: 1fr;
-    gap: 5px;
-    margin-bottom: 10px;
+    gap: 8px;
+    margin-bottom: 0;
   }
   .mech-item {
-    padding: 7px 9px;
-    font-size: 11px;
-    line-height: 1.3;
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.38;
   }
   .mech-badge {
-    font-size: 9px;
-    margin-bottom: 3px;
+    font-size: 9.5px;
+    margin-bottom: 4px;
   }
-  .controls-bar {
-    display: none;
+  .controls-preview-card {
+    margin-bottom: 0;
+    padding: 9px 11px;
+  }
+  .cpc-items {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .control-mode-group {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .ctrl-ref-row {
+    font-size: 10.5px;
+    gap: 6px;
+  }
+  .ctrl-ref-action,
+  .ctrl-ref-bind {
+    font-size: 10px;
   }
   .start-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: 9px;
   }
   .start-actions #btn-start {
     grid-column: 1 / -1;
     width: 100%;
+    padding: 13px 16px;
+    font-size: 18px;
   }
   .primary-btn,
   .secondary-btn {
-    padding: 10px 14px;
-    font-size: 16px;
+    padding: 11px 14px;
+    font-size: 15px;
+  }
+  @media (max-height: 700px) {
+    .modal-card.start-card {
+      padding: 14px 13px 12px;
+      gap: 6px;
+    }
+    .start-emblem {
+      width: 48px;
+      height: 48px;
+      margin-bottom: 6px;
+    }
+    .game-title {
+      font-size: 32px;
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      font-size: 11.5px;
+      line-height: 1.3;
+    }
+    .mech-item {
+      padding: 7px 9px;
+      font-size: 11px;
+    }
+    .start-actions #btn-start {
+      padding: 10px 14px;
+      font-size: 16px;
+    }
   }
   .settings-section {
     padding: 9px 10px;
