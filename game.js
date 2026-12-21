@@ -146,7 +146,7 @@
   const sound = new window.SoundEngine();
   const leaderboard = new window.LeaderboardService();
 
-  const STORAGE_BEST_BY_DIFF_KEY = "dead_highway_best_scores_v3";
+  const STORAGE_BEST_BY_DIFF_KEY = "dead_highway_best_scores_v4";
   const STORAGE_DIFF_KEY = "dead_highway_difficulty_v1";
   const STORAGE_CONTROL_KEY = "dead_highway_control_mode_v1";
   const STORAGE_PLAYER_NAME_KEY = "dead_highway_player_name_v1";
@@ -660,17 +660,21 @@
       if (w > records[diffKey].wave) records[diffKey].wave = w;
     };
 
-    // Clear old pre-reset v1/v2 score keys so everyone starts fresh at 0 on v3
+    // Clear old pre-reset v1/v2/v3 score keys so everyone starts fresh at 0 on v4
     try {
       localStorage.removeItem("dead_highway_best_score_v1");
       localStorage.removeItem("dead_highway_best_scores_v2");
+      localStorage.removeItem("dead_highway_best_scores_v3");
+      localStorage.removeItem("dead_highway_local_lb_v1");
+      localStorage.removeItem("dead_highway_pending_sync_v1");
     } catch (_) {}
     try {
       document.cookie = "dead_highway_best=; max-age=0; path=/; SameSite=Lax";
       document.cookie = "dead_highway_best_v2=; max-age=0; path=/; SameSite=Lax";
+      document.cookie = "dead_highway_best_v3=; max-age=0; path=/; SameSite=Lax";
     } catch (_) {}
 
-    // 1. Load v3 per-difficulty JSON from localStorage
+    // 1. Load v4 per-difficulty JSON from localStorage
     try {
       const raw = localStorage.getItem(STORAGE_BEST_BY_DIFF_KEY);
       if (raw) {
@@ -683,9 +687,9 @@
       }
     } catch (_) {}
 
-    // 2. Load v3 per-difficulty cookie fallback
+    // 2. Load v4 per-difficulty cookie fallback
     try {
-      const match = document.cookie.match(/(?:^|;\s*)dead_highway_best_v3=([^;]+)/);
+      const match = document.cookie.match(/(?:^|;\s*)dead_highway_best_v4=([^;]+)/);
       if (match) {
         const parts = decodeURIComponent(match[1]).split("|");
         for (const part of parts) {
@@ -712,7 +716,7 @@
       const serialized = ["easy", "normal", "hard"]
         .map((k) => `${k}:${r[k].score}:${r[k].wave}`)
         .join("|");
-      document.cookie = `dead_highway_best_v3=${encodeURIComponent(serialized)}; max-age=31536000; path=/; SameSite=Lax`;
+      document.cookie = `dead_highway_best_v4=${encodeURIComponent(serialized)}; max-age=31536000; path=/; SameSite=Lax`;
     } catch (_) {}
   }
 
@@ -5524,6 +5528,33 @@
       }
     });
   }
+
+  // Developer Console Inspector (open Chrome/Safari DevTools Console and type: DeadHighway.status())
+  window.DeadHighway = {
+    status: () => ({
+      mode: state.mode,
+      playerName: state.playerName,
+      difficulty: state.difficulty,
+      controlMode: state.controlMode,
+      wave: state.wave,
+      score: state.score,
+      kills: state.kills,
+      squad: state.player
+        ? {
+            hp: state.player.hp,
+            soldiers: state.player.soldiers,
+            weapon: WEAPONS[state.player.weaponTier].name,
+            baseDps: Math.round(getBaseSquadDpsEstimate()),
+            rockets: state.player.rocketAmmo,
+          }
+        : null,
+      zombiesAlive: state.zombies.length,
+      bestScores: state.bestScores,
+      audio: sound.getStatus(),
+      leaderboardCloudReady: leaderboard.cloudReady,
+      leaderboardError: leaderboard.lastError || null,
+    }),
+  };
 
   // Boot
   loadAllSprites();

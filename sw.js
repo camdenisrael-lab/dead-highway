@@ -2,7 +2,7 @@
 // Precaches all core game code, styles, icons, and Option C sprites so the game
 // plays 100% offline from the iPhone Home Screen, while auto-updating when online.
 
-const CACHE_NAME = "dead-highway-v29";
+const CACHE_NAME = "dead-highway-v30";
 
 const CORE_ASSETS = [
   "./",

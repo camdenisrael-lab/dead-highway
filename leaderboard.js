@@ -2,9 +2,9 @@
 (function () {
   "use strict";
 
-  const LOCAL_LB_KEY = "dead_highway_local_lb_v1";
+  const LOCAL_LB_KEY = "dead_highway_local_lb_v2";
   const LOCAL_UID_KEY = "dead_highway_device_uid_v1";
-  const PENDING_SYNC_KEY = "dead_highway_pending_sync_v1";
+  const PENDING_SYNC_KEY = "dead_highway_pending_sync_v2";
   const FIREBASE_SDK_VER = "11.6.0";
   const VALID_DIFFS = ["easy", "normal", "hard"];
 
