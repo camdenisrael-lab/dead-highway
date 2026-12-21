@@ -44,6 +44,20 @@
   const startBestBadgeEl = document.getElementById("start-best-badge");
   const startBestDiffEl = document.getElementById("start-best-diff");
   const startBestValEl = document.getElementById("start-best-val");
+  const startPlayerPillEl = document.getElementById("start-player-pill");
+  const startPlayerNameEl = document.getElementById("start-player-name");
+  const overlayName = document.getElementById("overlay-name");
+  const nameSetupForm = document.getElementById("name-setup-form");
+  const nameSetupInput = document.getElementById("name-setup-input");
+  const nameSetupError = document.getElementById("name-setup-error");
+  const settingsNameInput = document.getElementById("settings-name-input");
+  const btnSettingsNameSave = document.getElementById("btn-settings-name-save");
+  const settingsNameSaved = document.getElementById("settings-name-saved");
+  const settingsNameError = document.getElementById("settings-name-error");
+  const lbDiffLabelEl = document.getElementById("lb-diff-label");
+  const lbModeBadgeEl = document.getElementById("lb-mode-badge");
+  const lbListEl = document.getElementById("lb-list");
+  const btnLbRefresh = document.getElementById("btn-lb-refresh");
   const goBestLabelEl = document.getElementById("go-best-label");
   const goSandboxNoteEl = document.getElementById("go-sandbox-note");
   const overlayScores = document.getElementById("overlay-scores");
@@ -130,10 +144,12 @@
   const ADMIN_PASSCODE = "3445";
 
   const sound = new window.SoundEngine();
+  const leaderboard = new window.LeaderboardService();
 
   const STORAGE_BEST_BY_DIFF_KEY = "dead_highway_best_scores_v3";
   const STORAGE_DIFF_KEY = "dead_highway_difficulty_v1";
   const STORAGE_CONTROL_KEY = "dead_highway_control_mode_v1";
+  const STORAGE_PLAYER_NAME_KEY = "dead_highway_player_name_v1";
 
   // ==================== OPTION C GRAPHIC-NOVEL SPRITE ASSETS ====================
   const SPRITE_MANIFEST = {
@@ -726,7 +742,120 @@
     saveRecordsToStorage();
     syncStartBestBadge();
     syncScoresModal();
+    if (state.playerName && rec.score > 0) {
+      leaderboard.submitScore(diffKey, state.playerName, rec.score, Math.max(1, rec.wave || 1));
+    }
     return true;
+  }
+
+  function loadPlayerName() {
+    try {
+      const saved = localStorage.getItem(STORAGE_PLAYER_NAME_KEY);
+      const clean = window.sanitizePlayerName ? window.sanitizePlayerName(saved) : String(saved || "").trim();
+      return clean.length >= 2 ? clean : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function savePlayerName(rawName) {
+    const clean = window.sanitizePlayerName ? window.sanitizePlayerName(rawName) : String(rawName || "").trim().slice(0, 16);
+    if (clean.length < 2) return "";
+    state.playerName = clean;
+    try {
+      localStorage.setItem(STORAGE_PLAYER_NAME_KEY, clean);
+    } catch (_) {}
+    syncPlayerNameUI();
+    leaderboard.updatePlayerName(clean, state.bestScores);
+    return clean;
+  }
+
+  function syncPlayerNameUI() {
+    const hasName = Boolean(state.playerName && state.playerName.length >= 2);
+    if (startPlayerPillEl && startPlayerNameEl) {
+      startPlayerNameEl.textContent = hasName ? state.playerName : "SURVIVOR";
+      startPlayerPillEl.classList.toggle("hidden", !hasName);
+    }
+    if (settingsNameInput && document.activeElement !== settingsNameInput) {
+      settingsNameInput.value = state.playerName || "";
+    }
+  }
+
+  function ensurePlayerNamePrompt() {
+    if (state.playerName && state.playerName.length >= 2) {
+      if (overlayName) overlayName.classList.add("hidden");
+      return true;
+    }
+    if (overlayName) {
+      overlayName.classList.remove("hidden");
+      if (nameSetupInput) {
+        nameSetupInput.value = "";
+        setTimeout(() => nameSetupInput.focus(), 60);
+      }
+    }
+    return false;
+  }
+
+  async function renderLeaderboardList() {
+    if (!lbListEl) return;
+    const diffKey = state.difficulty || "normal";
+    if (lbDiffLabelEl) lbDiffLabelEl.textContent = DIFFICULTIES[diffKey].label;
+    lbListEl.innerHTML = `<div class="lb-empty">Loading ${DIFFICULTIES[diffKey].label} rankings...</div>`;
+
+    const res = await leaderboard.fetchLeaderboard(diffKey);
+    if (lbModeBadgeEl) {
+      if (res.mode === "cloud") {
+        lbModeBadgeEl.textContent = "🟢 LIVE CLOUD";
+        lbModeBadgeEl.classList.add("live");
+      } else {
+        lbModeBadgeEl.textContent = res.configured ? "⚠ OFFLINE CACHE" : "💾 LOCAL MODE";
+        lbModeBadgeEl.classList.remove("live");
+      }
+    }
+
+    lbListEl.innerHTML = "";
+    if (!res.entries || res.entries.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "lb-empty";
+      empty.textContent = `No survivors ranked on ${DIFFICULTIES[diffKey].label} yet — finish a run to claim #1!`;
+      lbListEl.appendChild(empty);
+      return;
+    }
+
+    res.entries.forEach((entry, idx) => {
+      const rank = idx + 1;
+      const row = document.createElement("div");
+      row.className = "lb-row" + (entry.isMe ? " me" : "");
+      row.setAttribute("role", "listitem");
+
+      const rankEl = document.createElement("span");
+      rankEl.className = "lb-rank" + (rank === 1 ? " top1" : rank === 2 ? " top2" : rank === 3 ? " top3" : "");
+      rankEl.textContent = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`;
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "lb-name";
+      nameEl.textContent = entry.name;
+      if (entry.isMe) {
+        const you = document.createElement("span");
+        you.className = "lb-you-tag";
+        you.textContent = "YOU";
+        nameEl.appendChild(you);
+      }
+
+      const waveEl = document.createElement("span");
+      waveEl.className = "lb-wave";
+      waveEl.textContent = `W${entry.wave}`;
+
+      const scoreEl = document.createElement("span");
+      scoreEl.className = "lb-score";
+      scoreEl.textContent = entry.score.toLocaleString();
+
+      row.appendChild(rankEl);
+      row.appendChild(nameEl);
+      row.appendChild(waveEl);
+      row.appendChild(scoreEl);
+      lbListEl.appendChild(row);
+    });
   }
 
   function syncStartBestBadge() {
@@ -758,7 +887,7 @@
   }
 
   function openScoresModal(from) {
-    sound.init();
+    sound.unlock(true);
     state.scoresReturnTo = from;
     syncScoresModal();
     if (from === "start") {
@@ -767,6 +896,7 @@
       overlayPause.classList.add("hidden");
     }
     overlayScores.classList.remove("hidden");
+    renderLeaderboardList();
   }
 
   function closeScoresModal() {
@@ -804,6 +934,7 @@
     scoresReturnTo: "start", // 'start' | 'pause'
     difficulty: loadDifficulty(),
     controlMode: loadControlMode(), // 'drag' (Relative Drag) | 'direct' (Direct Touch-Follow)
+    playerName: loadPlayerName(),
     time: 0,
     scrollOffset: 0,
     roadSpeed: 175,
@@ -1295,6 +1426,56 @@
       sound.playTestChime();
     });
 
+    // Editable Survivor Callsign in Settings
+    const handleSettingsNameSave = () => {
+      if (!settingsNameInput) return;
+      const saved = savePlayerName(settingsNameInput.value);
+      if (!saved) {
+        if (settingsNameError) {
+          settingsNameError.textContent = "Callsign must be 2–16 characters.";
+          settingsNameError.classList.remove("hidden");
+        }
+        return;
+      }
+      if (settingsNameError) settingsNameError.classList.add("hidden");
+      if (settingsNameSaved) {
+        settingsNameSaved.classList.remove("hidden");
+        setTimeout(() => settingsNameSaved.classList.add("hidden"), 1800);
+      }
+      sound.playUpgradeCollect();
+    };
+    if (btnSettingsNameSave) {
+      btnSettingsNameSave.addEventListener("click", handleSettingsNameSave);
+    }
+    if (settingsNameInput) {
+      settingsNameInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleSettingsNameSave();
+        }
+      });
+    }
+
+    // First-time required Callsign registration modal
+    if (nameSetupForm && nameSetupInput) {
+      nameSetupForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        sound.unlock(true);
+        const saved = savePlayerName(nameSetupInput.value);
+        if (!saved) {
+          if (nameSetupError) {
+            nameSetupError.textContent = "Please enter a name (2–16 characters).";
+            nameSetupError.classList.remove("hidden");
+          }
+          nameSetupInput.focus();
+          return;
+        }
+        if (nameSetupError) nameSetupError.classList.add("hidden");
+        if (overlayName) overlayName.classList.add("hidden");
+        sound.playUpgradeCollect();
+      });
+    }
+
     // Admin access unlock (Password: "3445")
     btnAdminUnlockOpen.addEventListener("click", () => {
       adminPasswordBoxEl.classList.toggle("hidden");
@@ -1586,6 +1767,7 @@
 
   // ==================== START / PAUSE / MAIN MENU / GAME OVER ====================
   function startNewRun(asSandbox) {
+    if (!ensurePlayerNamePrompt()) return;
     sound.unlock(true);
     sound.setBossMode(false);
     sound.startMusic();
@@ -5282,12 +5464,24 @@
   if (btnOpenScoresStart) btnOpenScoresStart.addEventListener("click", () => openScoresModal("start"));
   if (btnOpenScoresPause) btnOpenScoresPause.addEventListener("click", () => openScoresModal("pause"));
   if (startBestBadgeEl) startBestBadgeEl.addEventListener("click", () => openScoresModal("start"));
+  if (startPlayerPillEl) {
+    startPlayerPillEl.addEventListener("click", () => openSettings("start", false));
+  }
+  if (btnLbRefresh) {
+    btnLbRefresh.addEventListener("click", () => {
+      sound.unlock(true);
+      renderLeaderboardList();
+    });
+  }
   if (btnScoresClose) btnScoresClose.addEventListener("click", closeScoresModal);
   scoreDiffCards.forEach((card) => {
     card.addEventListener("click", () => {
-      sound.init();
+      sound.unlock(true);
       const k = card.getAttribute("data-score-diff");
-      if (k) setDifficulty(k);
+      if (k) {
+        setDifficulty(k);
+        renderLeaderboardList();
+      }
     });
   });
 
@@ -5335,7 +5529,20 @@
   setupSettingsUI();
   hudBestEl.textContent = getCurrentBestScore().toLocaleString();
   syncStartBestBadge();
+  syncPlayerNameUI();
   syncScoresModal();
   hudDiffEl.textContent = getDiff().label;
+  ensurePlayerNamePrompt();
+  // Silently connect to Firebase cloud leaderboard in background (if configured)
+  leaderboard.init().then((ok) => {
+    if (ok && state.playerName) {
+      for (const d of ["easy", "normal", "hard"]) {
+        const rec = state.bestScores[d];
+        if (rec && rec.score > 0) {
+          leaderboard.submitScore(d, state.playerName, rec.score, Math.max(1, rec.wave || 1));
+        }
+      }
+    }
+  });
   requestAnimationFrame(loop);
 })();

@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-title" content="Dead Highway" />
   <meta name="theme-color" content="#101113" />
   <title>DEAD HIGHWAY // Interstate 66 Survival</title>
-  <link rel="manifest" href="manifest.json?v=26" />
+  <link rel="manifest" href="manifest.json?v=27" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="styles.css?v=26" />
+  <link rel="stylesheet" href="styles.css?v=27" />
 </head>
 <body>
   <div id="game-shell">
@@ -203,7 +203,10 @@
           <img src="icons/icon-192.png" class="start-emblem" alt="Dead Highway Route 66 Emblem" />
           <div class="interstate-badge">I-66 // QUARANTINE HIGHWAY</div>
           <h1 class="game-title">DEAD HIGHWAY</h1>
-          <button id="start-best-badge" class="start-best-badge hidden" type="button" title="View Top Scores by Difficulty">🏆 <span id="start-best-diff">NORMAL</span> BEST: <span id="start-best-val">0</span></button>
+          <div class="start-identity-row">
+            <button id="start-player-pill" class="start-player-pill hidden" type="button" title="Change Callsign">👤 <span id="start-player-name">SURVIVOR</span> ✎</button>
+            <button id="start-best-badge" class="start-best-badge hidden" type="button" title="View Top Scores &amp; Leaderboard">🏆 <span id="start-best-diff">NORMAL</span> BEST: <span id="start-best-val">0</span></button>
+          </div>
           <p class="subtitle">
             Hold the southbound lanes. Shred the incoming horde, blast concrete blockades for upgrades, and stop colossal Highway Bosses before they crush your squad.
           </p>
@@ -243,7 +246,7 @@
             DEPLOY ON HIGHWAY
           </button>
           <button id="btn-open-scores-start" class="secondary-btn" type="button">
-            🏆 TOP SCORES
+            🏆 LEADERBOARD
           </button>
           <button id="btn-open-settings-start" class="secondary-btn" type="button">
             ⚙ SETTINGS
@@ -260,7 +263,7 @@
         <p class="subtitle">Adjust audio, tweak difficulty, or jump back onto Interstate 66.</p>
         <div class="modal-actions vertical">
           <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
-          <button id="btn-open-scores-pause" class="secondary-btn" type="button">🏆 TOP SCORES</button>
+          <button id="btn-open-scores-pause" class="secondary-btn" type="button">🏆 LEADERBOARD</button>
           <button id="btn-open-settings-pause" class="secondary-btn" type="button">⚙ SETTINGS &amp; CONTROLS</button>
           <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART RUN</button>
           <button id="btn-main-menu-pause" class="secondary-btn" type="button">🏠 MAIN MENU</button>
@@ -274,6 +277,18 @@
         <h2 class="modal-title">SETTINGS</h2>
 
         <div class="settings-scroll-body">
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <span>👤 SURVIVOR CALLSIGN</span>
+              <span id="settings-name-saved" class="controls-active-pill hidden">SAVED ✓</span>
+            </div>
+            <div class="callsign-edit-row">
+              <input id="settings-name-input" type="text" maxlength="16" placeholder="Enter your name" autocomplete="nickname" />
+              <button id="btn-settings-name-save" class="mini-btn accent" type="button">SAVE</button>
+            </div>
+            <p id="settings-name-error" class="admin-auth-msg hidden"></p>
+          </div>
+
           <div class="settings-section">
           <div class="settings-section-header">
             <span>AUDIO CHANNELS</span>
@@ -416,44 +431,74 @@
       </div>
     </section>
 
-    <!-- Top Scores by Difficulty Overlay -->
-    <section id="overlay-scores" class="overlay hidden">
-      <div class="modal-card compact-wide">
+    <!-- First-Time Required Player Callsign Overlay -->
+    <section id="overlay-name" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="name-modal-title">
+      <div class="modal-card compact name-modal-card">
         <div class="hazard-strip"></div>
-        <div class="interstate-badge">INTERSTATE 66 // PERSONAL RECORDS</div>
+        <img src="icons/icon-192.png" class="start-emblem" alt="Dead Highway Emblem" />
+        <div class="interstate-badge">SURVIVOR REGISTRATION</div>
+        <h2 id="name-modal-title" class="modal-title">ENTER CALLSIGN</h2>
+        <p class="subtitle">Choose the player name shown on the Dead Highway leaderboard. You can change it anytime in Settings.</p>
+        <form id="name-setup-form" class="name-setup-form" novalidate>
+          <input id="name-setup-input" class="name-setup-input" type="text" minlength="2" maxlength="16" placeholder="e.g. Camden" autocomplete="nickname" required />
+          <p id="name-setup-error" class="admin-auth-msg hidden"></p>
+          <button id="btn-name-confirm" class="primary-btn" type="submit">JOIN INTERSTATE 66</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Top Scores & Global Leaderboard Overlay -->
+    <section id="overlay-scores" class="overlay hidden">
+      <div class="modal-card compact-wide scores-modal-card">
+        <div class="hazard-strip"></div>
+        <div class="interstate-badge">INTERSTATE 66 // LEADERBOARD</div>
         <h2 class="modal-title">TOP SCORES</h2>
-        <p class="subtitle">Each difficulty saves its own high score &amp; highest wave. Tap a difficulty to select it.</p>
 
-        <div class="scores-grid">
-          <button type="button" class="score-diff-card" data-score-diff="easy">
-            <div class="sdc-header">
-              <span class="sdc-name easy">EASY</span>
-              <span class="sdc-active-tag hidden">ACTIVE</span>
-            </div>
-            <div id="best-score-easy" class="sdc-score">0</div>
-            <div id="best-wave-easy" class="sdc-wave">BEST WAVE: —</div>
-          </button>
+        <div class="settings-scroll-body">
+          <div class="scores-grid">
+            <button type="button" class="score-diff-card" data-score-diff="easy">
+              <div class="sdc-header">
+                <span class="sdc-name easy">EASY</span>
+                <span class="sdc-active-tag hidden">ACTIVE</span>
+              </div>
+              <div id="best-score-easy" class="sdc-score">0</div>
+              <div id="best-wave-easy" class="sdc-wave">BEST WAVE: —</div>
+            </button>
 
-          <button type="button" class="score-diff-card" data-score-diff="normal">
-            <div class="sdc-header">
-              <span class="sdc-name normal">NORMAL</span>
-              <span class="sdc-active-tag hidden">ACTIVE</span>
-            </div>
-            <div id="best-score-normal" class="sdc-score">0</div>
-            <div id="best-wave-normal" class="sdc-wave">BEST WAVE: —</div>
-          </button>
+            <button type="button" class="score-diff-card" data-score-diff="normal">
+              <div class="sdc-header">
+                <span class="sdc-name normal">NORMAL</span>
+                <span class="sdc-active-tag hidden">ACTIVE</span>
+              </div>
+              <div id="best-score-normal" class="sdc-score">0</div>
+              <div id="best-wave-normal" class="sdc-wave">BEST WAVE: —</div>
+            </button>
 
-          <button type="button" class="score-diff-card" data-score-diff="hard">
-            <div class="sdc-header">
-              <span class="sdc-name hard">HARD</span>
-              <span class="sdc-active-tag hidden">ACTIVE</span>
+            <button type="button" class="score-diff-card" data-score-diff="hard">
+              <div class="sdc-header">
+                <span class="sdc-name hard">HARD</span>
+                <span class="sdc-active-tag hidden">ACTIVE</span>
+              </div>
+              <div id="best-score-hard" class="sdc-score">0</div>
+              <div id="best-wave-hard" class="sdc-wave">BEST WAVE: —</div>
+            </button>
+          </div>
+
+          <div class="leaderboard-panel">
+            <div class="lb-header">
+              <span class="lb-title">🏆 <span id="lb-diff-label">NORMAL</span> LEADERBOARD</span>
+              <div class="lb-meta">
+                <span id="lb-mode-badge" class="lb-mode-badge">LOCAL</span>
+                <button id="btn-lb-refresh" class="mini-btn" type="button" title="Refresh Leaderboard">↻</button>
+              </div>
             </div>
-            <div id="best-score-hard" class="sdc-score">0</div>
-            <div id="best-wave-hard" class="sdc-wave">BEST WAVE: —</div>
-          </button>
+            <div id="lb-list" class="lb-list" role="list">
+              <div class="lb-empty">Loading leaderboard...</div>
+            </div>
+          </div>
         </div>
 
-        <div class="modal-actions">
+        <div class="modal-actions settings-footer">
           <button id="btn-scores-close" class="primary-btn" type="button">BACK</button>
         </div>
       </div>
@@ -504,7 +549,9 @@
     </section>
   </div>
 
-  <script src="audio.js?v=26"></script>
-  <script src="game.js?v=26"></script>
+  <script src="firebase-config.js?v=27"></script>
+  <script src="leaderboard.js?v=27"></script>
+  <script src="audio.js?v=27"></script>
+  <script src="game.js?v=27"></script>
 </body>
 </html>

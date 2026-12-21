@@ -1,0 +1,175 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the Dead Highway global leaderboard (Cloud Firestore Standard
+// Edition with Firebase Anonymous Authentication):
+//
+// Collections:
+//   - leaderboard_easy
+//   - leaderboard_normal
+//   - leaderboard_hard
+//
+// Document ID: {userId} (must match request.auth.uid)
+//
+// Fields (strictly required, no additional fields allowed):
+//   - name: string (required, trimmed, length 2..16) - public display callsign (non-PII)
+//   - score: int (required, > 0 and <= 100000000, monotonic non-decreasing on update) - best score
+//   - wave: int (required, >= 1 and <= 999, monotonic non-decreasing on update) - best wave reached
+//   - difficulty: string (required, immutable; must strictly match collection:
+//       'easy' for leaderboard_easy, 'normal' for leaderboard_normal, 'hard' for leaderboard_hard)
+//   - updatedAt: timestamp (required, must equal request.time / serverTimestamp()) - last update time
+//
+// Access Pattern:
+//   - Public read (get, list) on the three leaderboard collections (no PII stored).
+//   - Authenticated owner-only create and update on /{collection}/{userId}.
+//   - Deletes are denied to preserve leaderboard integrity.
+//   - All other collections and subcollections are denied by default.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated (including Anonymous Auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the target document by ID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that all required fields are present
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that specified immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate callsign: trimmed non-empty string, 2..16 characters
+    function isValidCallsign(name) {
+      return name is string &&
+        name.size() >= 2 &&
+        name.size() <= 16 &&
+        name.trim() == name;
+    }
+
+    // Validate score: positive integer capped at 100,000,000
+    function isValidScore(score) {
+      return score is int &&
+        score > 0 &&
+        score <= 100000000;
+    }
+
+    // Validate wave: integer between 1 and 999
+    function isValidWave(wave) {
+      return wave is int &&
+        wave >= 1 &&
+        wave <= 999;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidLeaderboardEntry(data, expectedDifficulty) {
+      let allowedFields = ['name', 'score', 'wave', 'difficulty', 'updatedAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidCallsign(data.name) &&
+        isValidScore(data.score) &&
+        isValidWave(data.wave) &&
+        data.difficulty is string &&
+        data.difficulty == expectedDifficulty &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Enforce monotonic high-score and wave progression and immutable difficulty on update
+    function isMonotonicLeaderboardUpdate() {
+      return areImmutableFieldsUnchanged(['difficulty']) &&
+        request.resource.data.score >= resource.data.score &&
+        request.resource.data.wave >= resource.data.wave;
+    }
+
+    // ===============================================================
+    // Default Deny All
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Global Leaderboard Collections
+    // ===============================================================
+
+    match /leaderboard_easy/{userId} {
+      // Public rankings readable before or after sign-in (contains no PII)
+      allow get, list: if true;
+
+      // Owner-only creation with full schema and server-timestamp validation
+      allow create: if isOwner(userId) &&
+        isValidLeaderboardEntry(request.resource.data, 'easy');
+
+      // Owner-only update with full schema validation and monotonic score/wave integrity
+      allow update: if isOwner(userId) &&
+        isValidLeaderboardEntry(request.resource.data, 'easy') &&
+        isMonotonicLeaderboardUpdate();
+
+      // Prevent players from deleting leaderboard entries
+      allow delete: if false;
+    }
+
+    match /leaderboard_normal/{userId} {
+      // Public rankings readable before or after sign-in (contains no PII)
+      allow get, list: if true;
+
+      // Owner-only creation with full schema and server-timestamp validation
+      allow create: if isOwner(userId) &&
+        isValidLeaderboardEntry(request.resource.data, 'normal');
+
+      // Owner-only update with full schema validation and monotonic score/wave integrity
+      allow update: if isOwner(userId) &&
+        isValidLeaderboardEntry(request.resource.data, 'normal') &&
+        isMonotonicLeaderboardUpdate();
+
+      // Prevent players from deleting leaderboard entries
+      allow delete: if false;
+    }
+
+    match /leaderboard_hard/{userId} {
+      // Public rankings readable before or after sign-in (contains no PII)
+      allow get, list: if true;
+
+      // Owner-only creation with full schema and server-timestamp validation
+      allow create: if isOwner(userId) &&
+        isValidLeaderboardEntry(request.resource.data, 'hard');
+
+      // Owner-only update with full schema validation and monotonic score/wave integrity
+      allow update: if isOwner(userId) &&
+        isValidLeaderboardEntry(request.resource.data, 'hard') &&
+        isMonotonicLeaderboardUpdate();
+
+      // Prevent players from deleting leaderboard entries
+      allow delete: if false;
+    }
+  }
+}
