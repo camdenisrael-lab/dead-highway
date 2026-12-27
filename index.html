@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-title" content="Dead Highway" />
   <meta name="theme-color" content="#101113" />
   <title>DEAD HIGHWAY // Interstate 66 Survival</title>
-  <link rel="manifest" href="manifest.json?v=30" />
+  <link rel="manifest" href="manifest.json?v=31" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="styles.css?v=30" />
+  <link rel="stylesheet" href="styles.css?v=31" />
 </head>
 <body>
   <div id="game-shell">
@@ -404,6 +404,28 @@
 
         <div class="settings-section">
           <div class="settings-section-header">
+            <span>📱 DEVICE &amp; UI FIT</span>
+            <span id="device-profile-pill" class="controls-active-pill">AUTO</span>
+          </div>
+          <p id="device-detected-text" class="device-detected-text">Detecting screen &amp; device profile...</p>
+          <div class="ui-density-group" role="radiogroup" aria-label="UI Scale">
+            <button type="button" class="density-btn active" data-density="auto">
+              <strong>AUTO</strong>
+              <span>Match Device</span>
+            </button>
+            <button type="button" class="density-btn" data-density="compact">
+              <strong>COMPACT</strong>
+              <span>Tighter Fit</span>
+            </button>
+            <button type="button" class="density-btn" data-density="comfortable">
+              <strong>ROOMY</strong>
+              <span>Larger HUD</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-header">
             <span>ADMIN &amp; SANDBOX</span>
             <span id="admin-lock-badge" class="admin-lock-badge">🔒 LOCKED</span>
           </div>
@@ -549,9 +571,9 @@
     </section>
   </div>
 
-  <script src="firebase-config.js?v=30"></script>
-  <script src="leaderboard.js?v=30"></script>
-  <script src="audio.js?v=30"></script>
-  <script src="game.js?v=30"></script>
+  <script src="firebase-config.js?v=31"></script>
+  <script src="leaderboard.js?v=31"></script>
+  <script src="audio.js?v=31"></script>
+  <script src="game.js?v=31"></script>
 </body>
 </html>

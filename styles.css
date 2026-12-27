@@ -43,8 +43,10 @@ body {
 #game-shell {
   position: relative;
   width: 100vw;
+  width: var(--app-vw, 100vw);
   height: 100vh;
   height: 100dvh;
+  height: var(--app-vh, 100dvh);
   overflow: hidden;
   background: radial-gradient(circle at 50% 20%, #2b1d15 0%, #121010 70%, #09090a 100%);
 }
@@ -858,8 +860,9 @@ body {
 
 .modal-card {
   width: min(560px, 100%);
-  max-height: 92dvh;
+  max-height: calc(var(--app-vh, 100dvh) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   background: linear-gradient(180deg, rgba(24, 24, 27, 0.97) 0%, rgba(14, 15, 18, 0.98) 100%);
   border: 1px solid rgba(245, 158, 11, 0.4);
@@ -868,7 +871,6 @@ body {
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8), 0 0 40px rgba(245, 158, 11, 0.1);
   text-align: center;
   position: relative;
-  overflow: hidden;
 }
 
 .modal-card.compact {
@@ -1812,6 +1814,57 @@ kbd {
   color: #fde68a;
 }
 
+.device-detected-text {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin: -4px 0 9px;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.ui-density-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.density-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d1d5db;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.density-btn strong {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  color: #ffffff;
+}
+
+.density-btn span {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.density-btn.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.24);
+}
+
+.density-btn.active strong {
+  color: #fde68a;
+}
+
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1849,126 +1902,177 @@ kbd {
 
 @media (max-width: 720px) {
   .hud {
-    grid-template-columns: 1fr auto;
-    gap: 8px;
-    padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: calc(6px + var(--safe-top, env(safe-area-inset-top))) 8px 6px;
+  }
+  .hud-left,
+  .hud-right {
+    min-width: 0;
+  }
+  .hud-right {
+    gap: 5px;
   }
   .hud-center {
     display: none;
   }
   .panel {
-    padding: 7px 9px;
+    padding: 6px 8px;
   }
   .health-panel {
-    width: auto;
-    min-width: 170px;
-    max-width: 58vw;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .panel-header {
+    margin-bottom: 4px;
+    gap: 4px;
+  }
+  .label {
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .value {
+    font-size: 10.5px;
+    white-space: nowrap;
   }
   .health-bar-track {
-    height: 11px;
-    margin-bottom: 6px;
+    height: 10px;
+    margin-bottom: 5px;
+  }
+  .stat-pills {
+    gap: 3px;
   }
   .stat-pill {
-    font-size: 10px;
-    padding: 2px 5px;
+    font-size: 9.5px;
+    padding: 1.5px 4.5px;
+    gap: 2px;
+  }
+  .pill-icon {
+    font-size: 9.5px;
   }
   .score-panel {
-    min-width: 96px;
+    min-width: 82px;
+    max-width: 34vw;
+  }
+  .score-row {
+    gap: 5px;
   }
   .score-val {
-    font-size: 15px;
-  }
-  .score-row.sub {
-    font-size: 10px;
-  }
-  .icon-btn {
-    width: 34px;
-    height: 34px;
     font-size: 14px;
   }
+  .score-row.sub {
+    margin-top: 2px;
+    font-size: 9.5px;
+    gap: 4px;
+  }
+  .overdrive-wrap {
+    margin-top: 4px;
+    padding-top: 3px;
+  }
+  .overdrive-top {
+    font-size: 8.5px;
+    gap: 3px;
+  }
+  .od-label {
+    font-size: 8px;
+  }
+  .icon-btn {
+    width: 31px;
+    height: 31px;
+    font-size: 13px;
+  }
   .boss-hud {
-    top: calc(116px + env(safe-area-inset-top));
-    width: calc(100vw - 20px);
+    top: calc(96px + var(--safe-top, env(safe-area-inset-top)));
+    width: calc(100vw - 16px);
     padding: 5px 9px 7px;
   }
   .boss-hud-top {
-    font-size: 10px;
+    font-size: 9.5px;
     flex-wrap: wrap;
   }
   .alert-banner {
-    top: calc(126px + env(safe-area-inset-top));
-    font-size: 14px;
-    padding: 6px 12px;
-    max-width: calc(100vw - 24px);
+    top: calc(104px + var(--safe-top, env(safe-area-inset-top)));
+    font-size: 13px;
+    padding: 5px 11px;
+    max-width: calc(100vw - 20px);
     text-align: center;
   }
   .overlay {
-    padding: calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));
+    padding: calc(8px + var(--safe-top, env(safe-area-inset-top))) 10px calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)));
   }
   .modal-card {
-    padding: 16px 14px 14px;
-    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 15px 13px 13px;
+    max-height: calc(var(--app-vh, 100dvh) - 16px - var(--safe-top, env(safe-area-inset-top)) - var(--safe-bottom, env(safe-area-inset-bottom)));
   }
-  /* Fill the full iPhone screen cleanly with balanced top-to-bottom spacing (no huge gaps!) */
+  /* Fill the detected iPhone / phone screen cleanly without clipping OR awkward top/bottom gaps */
   .modal-card.start-card {
-    min-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: calc(var(--app-vh, 100dvh) - 16px - var(--safe-top, env(safe-area-inset-top)) - var(--safe-bottom, env(safe-area-inset-bottom)));
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 20px 16px 18px;
-    gap: 10px;
+    padding: 16px 14px 14px;
+    gap: 8px;
   }
   .start-emblem {
-    width: 68px;
-    height: 68px;
-    border-radius: 16px;
-    margin-bottom: 10px;
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    margin-bottom: 6px;
   }
   .interstate-badge {
     margin-top: 0;
-    margin-bottom: 6px;
-    font-size: 10px;
-    padding: 3px 9px;
+    margin-bottom: 5px;
+    font-size: 9.5px;
+    padding: 2.5px 8px;
   }
   .game-title {
-    font-size: clamp(36px, 10.5vw, 46px);
-    margin-bottom: 8px;
+    font-size: clamp(32px, 9.8vw, 42px);
+    margin-bottom: 6px;
   }
   .modal-title {
-    font-size: 26px;
+    font-size: 25px;
     margin-bottom: 6px;
   }
   .subtitle {
-    font-size: 13px;
-    line-height: 1.42;
-    margin-bottom: 4px;
-  }
-  .start-best-badge {
-    margin-bottom: 8px;
-    padding: 5px 13px;
     font-size: 12px;
+    line-height: 1.36;
+    margin-bottom: 2px;
+  }
+  .start-identity-row {
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+  .start-player-pill,
+  .start-best-badge {
+    padding: 4px 10px;
+    font-size: 11px;
   }
   .mechanics-grid {
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: 6px;
     margin-bottom: 0;
   }
   .mech-item {
-    padding: 10px 12px;
-    font-size: 12px;
-    line-height: 1.38;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    line-height: 1.32;
   }
   .mech-badge {
-    font-size: 9.5px;
-    margin-bottom: 4px;
+    font-size: 9px;
+    margin-bottom: 3px;
   }
   .controls-preview-card {
     margin-bottom: 0;
-    padding: 9px 11px;
+    padding: 8px 10px;
+  }
+  .cpc-top {
+    font-size: 9.5px;
   }
   .cpc-items {
-    font-size: 11px;
-    gap: 5px;
+    font-size: 10.5px;
+    gap: 4px;
   }
   .control-mode-group {
     grid-template-columns: 1fr;
@@ -1985,45 +2089,18 @@ kbd {
   .start-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 9px;
+    gap: 8px;
   }
   .start-actions #btn-start {
     grid-column: 1 / -1;
     width: 100%;
-    padding: 13px 16px;
-    font-size: 18px;
+    padding: 12px 14px;
+    font-size: 17px;
   }
   .primary-btn,
   .secondary-btn {
-    padding: 11px 14px;
-    font-size: 15px;
-  }
-  @media (max-height: 700px) {
-    .modal-card.start-card {
-      padding: 14px 13px 12px;
-      gap: 6px;
-    }
-    .start-emblem {
-      width: 48px;
-      height: 48px;
-      margin-bottom: 6px;
-    }
-    .game-title {
-      font-size: 32px;
-      margin-bottom: 4px;
-    }
-    .subtitle {
-      font-size: 11.5px;
-      line-height: 1.3;
-    }
-    .mech-item {
-      padding: 7px 9px;
-      font-size: 11px;
-    }
-    .start-actions #btn-start {
-      padding: 10px 14px;
-      font-size: 16px;
-    }
+    padding: 10px 12px;
+    font-size: 14px;
   }
   .settings-section {
     padding: 9px 10px;
@@ -2037,23 +2114,27 @@ kbd {
     gap: 8px;
   }
   .slider-row {
-    grid-template-columns: 108px 1fr 36px;
-    font-size: 11.5px;
-    gap: 7px;
+    grid-template-columns: 102px 1fr 34px;
+    font-size: 11px;
+    gap: 6px;
     margin-bottom: 6px;
   }
-  .difficulty-group {
+  .difficulty-group,
+  .ui-density-group {
     grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+    gap: 5px;
   }
-  .diff-btn {
+  .diff-btn,
+  .density-btn {
     padding: 7px 4px;
   }
-  .diff-btn strong {
-    font-size: 11px;
+  .diff-btn strong,
+  .density-btn strong {
+    font-size: 10.5px;
   }
-  .diff-btn span {
-    font-size: 9px;
+  .diff-btn span,
+  .density-btn span {
+    font-size: 8.5px;
   }
   .scores-grid {
     grid-template-columns: repeat(3, 1fr);
@@ -2071,24 +2152,24 @@ kbd {
     font-size: 8.5px;
   }
   .lb-list {
-    max-height: 260px;
+    max-height: 230px;
   }
   /* Compact non-blocking bottom dock for phones */
   .upgrade-stack-bar {
-    left: 10px;
-    bottom: calc(10px + env(safe-area-inset-bottom));
-    max-width: calc(100vw - 134px);
-    padding: 5px 8px;
+    left: 8px;
+    bottom: calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)));
+    max-width: calc(100vw - 122px);
+    padding: 5px 7px;
     border-radius: 7px;
-    background: rgba(14, 16, 20, 0.82);
+    background: rgba(14, 16, 20, 0.84);
   }
   .stack-header {
-    gap: 6px;
-    margin-bottom: 3px;
+    gap: 5px;
+    margin-bottom: 2px;
   }
   .stack-title {
-    font-size: 8.5px;
-    letter-spacing: 0.08em;
+    font-size: 8px;
+    letter-spacing: 0.07em;
   }
   .stack-hint {
     display: none;
@@ -2109,29 +2190,185 @@ kbd {
     flex-shrink: 0;
   }
   .stack-empty {
-    font-size: 9.5px;
+    font-size: 9px;
     white-space: nowrap;
   }
   .rocket-widget {
-    right: 10px;
-    bottom: calc(10px + env(safe-area-inset-bottom));
-    min-width: 106px;
-    padding: 8px 10px;
+    right: 8px;
+    bottom: calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)));
+    min-width: 98px;
+    padding: 7px 9px;
     border-radius: 8px;
   }
   .rocket-top {
     margin-bottom: 0;
-    gap: 5px;
+    gap: 4px;
   }
   .rocket-title {
-    font-size: 9.5px;
+    font-size: 9px;
     letter-spacing: 0.04em;
   }
   .rocket-count {
-    font-size: 14px;
-    padding: 1px 6px;
+    font-size: 13px;
+    padding: 1px 5px;
   }
   .rocket-sub {
     display: none;
   }
+}
+
+/* ================= AUTO-DETECTED DEVICE & HEIGHT TIER PROFILES ================= */
+
+/* Tall Pro / Dynamic Island iPhones (e.g. iPhone 17 Pro / Pro Max in PWA standalone) */
+:root[data-layout="phone-portrait"][data-height-tier="lg"] .modal-card.start-card {
+  padding: 20px 16px 18px;
+  gap: 10px;
+}
+:root[data-layout="phone-portrait"][data-height-tier="lg"] .start-emblem {
+  width: 66px;
+  height: 66px;
+}
+:root[data-layout="phone-portrait"][data-height-tier="lg"] .mech-item {
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+/* Medium-height phones (e.g. iPhone 17 Pro in Safari/iMessage with URL bar, or 14/15/16 Pro) */
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .modal-card.start-card {
+  padding: 12px 12px 11px;
+  gap: 5px;
+}
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .start-emblem {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  margin-bottom: 4px;
+}
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .interstate-badge {
+  font-size: 8.5px;
+  margin-bottom: 3px;
+}
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .game-title {
+  font-size: 30px;
+  margin-bottom: 3px;
+}
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .subtitle {
+  font-size: 11px;
+  line-height: 1.28;
+}
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .mech-item {
+  padding: 6px 8px;
+  font-size: 10.5px;
+  line-height: 1.26;
+}
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .controls-preview-card {
+  padding: 6px 9px;
+}
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .start-actions #btn-start {
+  padding: 10px 12px;
+  font-size: 15.5px;
+}
+:root[data-layout="phone-portrait"][data-height-tier="sm"] .start-actions .secondary-btn {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+/* Very short viewports (iPhone SE in Safari, Display Zoom, or Phone Landscape) */
+:root[data-height-tier="xs"] .modal-card.start-card {
+  min-height: auto;
+  padding: 11px 12px 10px;
+  gap: 5px;
+}
+:root[data-height-tier="xs"] .start-emblem {
+  display: none;
+}
+:root[data-height-tier="xs"] .game-title {
+  font-size: 27px;
+  margin-bottom: 2px;
+}
+:root[data-height-tier="xs"] .subtitle {
+  display: none;
+}
+:root[data-height-tier="xs"] .mech-item {
+  padding: 5px 8px;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+:root[data-height-tier="xs"] .start-actions #btn-start {
+  padding: 9px 12px;
+  font-size: 15px;
+}
+:root[data-height-tier="xs"] .start-actions .secondary-btn {
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+
+/* Phone rotated to Landscape (width > 720px but short touch height <= 520px!) */
+:root[data-layout="phone-landscape"] .hud {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  padding: 6px calc(10px + env(safe-area-inset-right)) 6px calc(10px + env(safe-area-inset-left));
+}
+:root[data-layout="phone-landscape"] .hud-center .sign-top {
+  display: none;
+}
+:root[data-layout="phone-landscape"] .highway-sign {
+  padding: 4px 10px;
+}
+:root[data-layout="phone-landscape"] .sign-main {
+  font-size: 11px;
+}
+:root[data-layout="phone-landscape"] .panel {
+  padding: 5px 8px;
+}
+:root[data-layout="phone-landscape"] .health-panel {
+  width: min(230px, 34vw);
+}
+:root[data-layout="phone-landscape"] .modal-card {
+  max-height: calc(var(--app-vh, 100dvh) - 12px);
+  padding: 12px 16px;
+}
+:root[data-layout="phone-landscape"] .mechanics-grid {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+/* Manual UI Size Overrides from Settings -> Device & UI Fit */
+:root[data-ui-density="compact"] .hud .panel {
+  padding: 5px 7px;
+}
+:root[data-ui-density="compact"] .stat-pill {
+  font-size: 9px;
+  padding: 1px 4px;
+}
+:root[data-ui-density="compact"] .score-val {
+  font-size: 13px;
+}
+:root[data-ui-density="compact"] .icon-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+:root[data-ui-density="compact"] .modal-card.start-card {
+  padding: 11px 12px;
+  gap: 5px;
+}
+:root[data-ui-density="compact"] .start-emblem {
+  width: 38px;
+  height: 38px;
+}
+:root[data-ui-density="compact"] .game-title {
+  font-size: 29px;
+}
+:root[data-ui-density="comfortable"] .hud .panel {
+  padding: 9px 11px;
+}
+:root[data-ui-density="comfortable"] .stat-pill {
+  font-size: 11px;
+  padding: 2.5px 6px;
+}
+:root[data-ui-density="comfortable"] .icon-btn {
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
 }

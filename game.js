@@ -103,6 +103,9 @@
   const btnAdminHud = document.getElementById("btn-admin-hud");
   const diffButtons = Array.from(document.querySelectorAll(".diff-btn"));
   const controlButtons = Array.from(document.querySelectorAll(".ctrl-mode-btn"));
+  const densityButtons = Array.from(document.querySelectorAll(".density-btn"));
+  const deviceProfilePillEl = document.getElementById("device-profile-pill");
+  const deviceDetectedTextEl = document.getElementById("device-detected-text");
   const controlsActivePillEl = document.getElementById("controls-active-pill");
   const startControlModeLabelEl = document.getElementById("start-control-mode-label");
   const startControlMoveHintEl = document.getElementById("start-control-move-hint");
@@ -150,6 +153,7 @@
   const STORAGE_DIFF_KEY = "dead_highway_difficulty_v1";
   const STORAGE_CONTROL_KEY = "dead_highway_control_mode_v1";
   const STORAGE_PLAYER_NAME_KEY = "dead_highway_player_name_v1";
+  const STORAGE_UI_DENSITY_KEY = "dead_highway_ui_density_v1";
 
   // ==================== OPTION C GRAPHIC-NOVEL SPRITE ASSETS ====================
   const SPRITE_MANIFEST = {
@@ -539,44 +543,210 @@
     "OMEGA APEX",
   ];
 
-  // Layout state
+  // Layout & Auto-Detected Device Profile state
   const view = {
     width: window.innerWidth,
     height: window.innerHeight,
     dpr: Math.min(window.devicePixelRatio || 1, 2),
+    safeTop: 0,
+    safeBottom: 0,
     roadLeft: 0,
     roadRight: 0,
     roadWidth: 0,
     laneCount: 4,
     laneWidth: 0,
+    device: {
+      profile: "desktop",
+      label: "Desktop",
+      layout: "desktop",
+      heightTier: "lg",
+      displayMode: "browser",
+      isTouch: false,
+      isIPhone: false,
+    },
   };
 
+  let safeProbeEl = null;
+  function measureSafeAreaInsets() {
+    try {
+      if (!safeProbeEl) {
+        safeProbeEl = document.createElement("div");
+        safeProbeEl.style.cssText =
+          "position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;" +
+          "padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);";
+        document.body.appendChild(safeProbeEl);
+      }
+      const cs = window.getComputedStyle(safeProbeEl);
+      return {
+        top: Math.max(0, Math.round(parseFloat(cs.paddingTop) || 0)),
+        bottom: Math.max(0, Math.round(parseFloat(cs.paddingBottom) || 0)),
+      };
+    } catch (_) {
+      return { top: 0, bottom: 0 };
+    }
+  }
+
+  function detectDeviceProfile() {
+    const vv = window.visualViewport;
+    const vw = Math.round(vv ? vv.width : window.innerWidth);
+    const vh = Math.round(vv ? vv.height : window.innerHeight);
+    const dpr = window.devicePixelRatio || 1;
+    const ua = navigator.userAgent || "";
+    const isTouch =
+      (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+      (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    const isIPhone = /iPhone|iPod/i.test(ua);
+    const isIPad =
+      /iPad/i.test(ua) || (/Macintosh/i.test(ua) && isTouch && Math.min(vw, vh) >= 650);
+    const isAndroid = /Android/i.test(ua);
+    const isStandalone =
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+
+    const insets = measureSafeAreaInsets();
+    const screenMax = Math.max(window.screen ? window.screen.width : vw, window.screen ? window.screen.height : vh);
+    const minSide = Math.min(vw, vh);
+    const isPortrait = vh >= vw;
+
+    let profile = "desktop";
+    let label = "Desktop";
+    if (isIPhone) {
+      if (insets.top >= 50 || (dpr >= 3 && screenMax >= 840)) {
+        profile = "iphone-dynamic-island";
+        label = screenMax >= 920 ? "iPhone Pro Max (Dynamic Island)" : "iPhone Pro (Dynamic Island)";
+      } else if (insets.top >= 30 || screenMax >= 780) {
+        profile = "iphone-notch";
+        label = "iPhone (Face ID)";
+      } else {
+        profile = "iphone-compact";
+        label = "iPhone Compact";
+      }
+    } else if (isIPad) {
+      profile = "tablet";
+      label = "iPad / Tablet";
+    } else if (isAndroid && minSide < 650) {
+      profile = "android-phone";
+      label = "Android Phone";
+    } else if (isTouch && minSide >= 650) {
+      profile = "tablet";
+      label = "Tablet";
+    } else if (isTouch || vw <= 720) {
+      profile = "mobile-web";
+      label = "Mobile Screen";
+    }
+
+    const isPhone =
+      profile === "iphone-dynamic-island" ||
+      profile === "iphone-notch" ||
+      profile === "iphone-compact" ||
+      profile === "android-phone" ||
+      profile === "mobile-web";
+
+    let layout = "desktop";
+    if (isPhone && !isPortrait && vh <= 520) {
+      layout = "phone-landscape";
+    } else if (isPhone || vw <= 720) {
+      layout = "phone-portrait";
+    } else if (profile === "tablet") {
+      layout = "tablet";
+    }
+
+    const usableH = Math.max(300, vh - insets.top - insets.bottom);
+    let heightTier = "lg";
+    if (usableH < 620) heightTier = "xs";
+    else if (usableH < 730) heightTier = "sm";
+    else if (usableH < 820) heightTier = "md";
+
+    const displayMode = isStandalone ? "standalone" : "browser";
+
+    view.safeTop = insets.top;
+    view.safeBottom = insets.bottom;
+    view.device = {
+      profile,
+      label,
+      layout,
+      heightTier,
+      displayMode,
+      isTouch: Boolean(isTouch),
+      isIPhone,
+      vw,
+      vh,
+      usableH,
+      dpr: Number(dpr.toFixed(2)),
+    };
+
+    const root = document.documentElement;
+    root.dataset.device = profile;
+    root.dataset.layout = layout;
+    root.dataset.heightTier = heightTier;
+    root.dataset.display = displayMode;
+    root.style.setProperty("--app-vw", `${vw}px`);
+    root.style.setProperty("--app-vh", `${vh}px`);
+    root.style.setProperty("--safe-top", `${insets.top}px`);
+    root.style.setProperty("--safe-bottom", `${insets.bottom}px`);
+
+    syncDeviceProfileUI();
+    return view.device;
+  }
+
+  function syncDeviceProfileUI() {
+    const d = view.device;
+    if (deviceProfilePillEl) {
+      const modeTag = state && state.uiDensity && state.uiDensity !== "auto"
+        ? state.uiDensity.toUpperCase()
+        : `AUTO • ${d.heightTier.toUpperCase()}`;
+      deviceProfilePillEl.textContent = modeTag;
+    }
+    if (deviceDetectedTextEl) {
+      const modeText = d.displayMode === "standalone" ? "Home Screen App" : "Browser";
+      deviceDetectedTextEl.textContent = `Detected: ${d.label} (${d.vw}×${d.vh} • ${modeText})`;
+    }
+    densityButtons.forEach((btn) => {
+      if (!state) return;
+      btn.classList.toggle("active", btn.getAttribute("data-density") === state.uiDensity);
+    });
+  }
+
   function isCompactPhone() {
-    return view.width <= 720 || (view.height > view.width && view.width <= 900);
+    return (
+      view.device.layout === "phone-portrait" ||
+      view.device.layout === "phone-landscape" ||
+      view.width <= 720 ||
+      (view.height > view.width && view.width <= 900)
+    );
   }
 
   function getPlayerMinY() {
+    if (view.device.layout === "phone-landscape") {
+      return Math.max(82, Math.round(view.height * 0.2));
+    }
     return isCompactPhone()
-      ? Math.max(145, Math.round(view.height * 0.2))
+      ? Math.max(128 + view.safeTop, Math.round(view.height * 0.2) + Math.round(view.safeTop * 0.5))
       : Math.max(115, Math.round(view.height * 0.17));
   }
 
   function getPlayerMaxY() {
-    return isCompactPhone() ? view.height - 118 : view.height - 86;
+    return isCompactPhone()
+      ? view.height - 108 - view.safeBottom
+      : view.height - 86;
   }
 
   function getPlayerAnchorY() {
+    if (view.device.layout === "phone-landscape") {
+      return clamp(view.height - 92, getPlayerMinY(), getPlayerMaxY());
+    }
     if (isCompactPhone()) {
-      // Lift squad well above the bottom Upgrade/Rocket dock AND give a clean thumb steering zone below!
-      const bottomOffset = Math.max(195, Math.min(245, Math.round(view.height * 0.27)));
+      // Lift squad well above the bottom Upgrade/Rocket dock AND iOS Home Indicator!
+      const bottomOffset = Math.max(185, Math.min(235, Math.round(view.height * 0.25))) + Math.round(view.safeBottom * 0.65);
       return clamp(view.height - bottomOffset, getPlayerMinY(), getPlayerMaxY());
     }
     return clamp(view.height - 116, getPlayerMinY(), getPlayerMaxY());
   }
 
   function resize() {
-    view.width = window.innerWidth;
-    view.height = window.innerHeight;
+    const dev = detectDeviceProfile();
+    view.width = dev.vw || window.innerWidth;
+    view.height = dev.vh || window.innerHeight;
     view.dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(view.width * view.dpr);
     canvas.height = Math.floor(view.height * view.dpr);
@@ -586,7 +756,7 @@
 
     if (view.width <= 600) {
       // Wide, roomy highway on portrait phones so 4 lanes feel spacious
-      view.roadWidth = Math.max(280, view.width - 26);
+      view.roadWidth = Math.max(280, view.width - 24);
     } else {
       view.roadWidth = Math.max(330, Math.min(610, view.width * 0.58));
     }
@@ -934,6 +1104,25 @@
     }
   }
 
+  function loadUiDensity() {
+    try {
+      const saved = localStorage.getItem(STORAGE_UI_DENSITY_KEY);
+      return saved === "compact" || saved === "comfortable" ? saved : "auto";
+    } catch (_) {
+      return "auto";
+    }
+  }
+
+  function setUiDensity(densityKey) {
+    const clean = densityKey === "compact" || densityKey === "comfortable" ? densityKey : "auto";
+    state.uiDensity = clean;
+    document.documentElement.dataset.uiDensity = clean;
+    try {
+      localStorage.setItem(STORAGE_UI_DENSITY_KEY, clean);
+    } catch (_) {}
+    syncDeviceProfileUI();
+  }
+
   // Game State
   const state = {
     mode: "start", // 'start' | 'playing' | 'paused' | 'gameover'
@@ -941,6 +1130,7 @@
     scoresReturnTo: "start", // 'start' | 'pause'
     difficulty: loadDifficulty(),
     controlMode: loadControlMode(), // 'drag' (Relative Drag) | 'direct' (Direct Touch-Follow)
+    uiDensity: loadUiDensity(), // 'auto' | 'compact' | 'comfortable'
     playerName: loadPlayerName(),
     time: 0,
     scrollOffset: 0,
@@ -1428,6 +1618,17 @@
       });
     });
     syncControlModeUI();
+
+    densityButtons.forEach((btn) => {
+      const dKey = btn.getAttribute("data-density");
+      btn.classList.toggle("active", dKey === state.uiDensity);
+      btn.addEventListener("click", () => {
+        sound.unlock(true);
+        setUiDensity(dKey);
+      });
+    });
+    document.documentElement.dataset.uiDensity = state.uiDensity;
+    syncDeviceProfileUI();
 
     btnTestAudio.addEventListener("click", () => {
       sound.playTestChime();
@@ -4668,7 +4869,7 @@
         state.controlMode === "direct"
           ? "✥  TAP OR DRAG ROAD TO MOVE • DBL-TAP ROCKET  ✥"
           : "✥  SLIDE ANY DIRECTION TO MOVE • DBL-TAP ROCKET  ✥";
-      ctx.fillText(hintText, view.width / 2, view.height - 76);
+      ctx.fillText(hintText, view.width / 2, view.height - 70 - view.safeBottom);
       ctx.restore();
     }
   }
@@ -5293,6 +5494,10 @@
 
   // ==================== INPUT LISTENERS ====================
   window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", () => setTimeout(resize, 120));
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", resize);
+  }
 
   // Unlock Web Audio reliably on iOS Safari, standalone iPhone Home Screen PWAs, and Desktop.
   // iOS specifically trusts touchend/click/keydown to create & activate AudioContext;
@@ -5536,6 +5741,8 @@
       playerName: state.playerName,
       difficulty: state.difficulty,
       controlMode: state.controlMode,
+      uiDensity: state.uiDensity,
+      device: view.device,
       wave: state.wave,
       score: state.score,
       kills: state.kills,
