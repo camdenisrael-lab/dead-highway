@@ -1086,6 +1086,8 @@
     playBloaterBurst() {
       if (!this._ready()) return;
       const now = this.ctx.currentTime;
+      if (this._lastBloaterAt && now - this._lastBloaterAt < 0.045) return;
+      this._lastBloaterAt = now;
       const bus = this.buses.zombies;
 
       const osc = this.ctx.createOscillator();

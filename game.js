@@ -2965,6 +2965,16 @@
   }
 
   // ==================== COMBAT HELPERS: STREAK, OVERDRIVE, PERKS, BADGES & BLOATER ====================
+  function removeZombie(z) {
+    const idx = state.zombies.indexOf(z);
+    if (idx !== -1) state.zombies.splice(idx, 1);
+  }
+
+  function removeConvoy(cv) {
+    const idx = state.convoys.indexOf(cv);
+    if (idx !== -1) state.convoys.splice(idx, 1);
+  }
+
   function detonateBloater(z) {
     if (z.bloaterPopped) return;
     z.bloaterPopped = true;
@@ -2985,26 +2995,24 @@
     spawnBurst(z.x, z.y, "#fde047", 14, 190);
     spawnFloatingText(z.x, z.y - 16, "☣ BIO-BLAST!", "#fb923c", 18);
 
-    // Chain-detonate nearby fuel barrels
-    for (const br of state.barrels) {
-      if (br.exploded) continue;
+    // Chain-detonate nearby fuel barrels (snapshot to stay safe during chain reactions)
+    for (const br of state.barrels.slice()) {
+      if (!br || br.exploded) continue;
       if (Math.hypot(br.x - z.x, br.y - z.y) <= blastR + br.radius) {
         br.hp = 0;
         explodeBarrel(br);
       }
     }
 
-    // Blast nearby zombies & Bosses (chain-pops neighboring Bloaters!)
-    for (let idx = state.zombies.length - 1; idx >= 0; idx--) {
-      const other = state.zombies[idx];
-      if (!other || other === z || other.hp <= 0) continue;
+    // Blast nearby zombies & Bosses (snapshot so chain-popping neighboring Bloaters never invalidates indices!)
+    for (const other of state.zombies.slice()) {
+      if (!other || other === z || other.hp <= 0 || state.zombies.indexOf(other) === -1) continue;
       const dist = Math.hypot(other.x - z.x, other.y - z.y);
       if (dist <= blastR + other.radius) {
         const falloff = 1 - 0.3 * clamp(dist / (blastR + other.radius), 0, 1);
         const killed = applyDamageToZombie(other, Math.round(blastDmg * falloff), true, other.x, other.y - 6);
         if (killed) {
-          const curIdx = state.zombies.indexOf(other);
-          if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+          removeZombie(other);
         }
       }
     }
@@ -3439,8 +3447,8 @@
     spawnFloatingText(barrel.x, barrel.y - 16, "💥 FUEL BLAST!", "#fb923c", 19);
 
     // Chain-react other fuel barrels inside blast radius!
-    for (const other of state.barrels) {
-      if (other.exploded || other === barrel) continue;
+    for (const other of state.barrels.slice()) {
+      if (!other || other.exploded || other === barrel) continue;
       const dist = Math.hypot(other.x - barrel.x, other.y - barrel.y);
       if (dist <= barrel.blastRadius + other.radius) {
         other.hp = 0;
@@ -3469,16 +3477,16 @@
       }
     }
 
-    // Blast all zombies & bosses inside blast radius
-    for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
-      const z = state.zombies[zIdx];
+    // Blast all zombies & bosses inside blast radius (snapshot so Bloater chain-blasts never crash indices!)
+    for (const z of state.zombies.slice()) {
+      if (!z || z.hp <= 0 || state.zombies.indexOf(z) === -1) continue;
       const dist = Math.hypot(z.x - barrel.x, z.y - barrel.y);
       const maxD = barrel.blastRadius + z.radius;
       if (dist <= maxD) {
         const falloff = 1 - 0.25 * clamp(dist / maxD, 0, 1);
         const dealt = Math.round(barrel.damage * falloff);
         const killed = applyDamageToZombie(z, dealt, true, z.x, z.y - 8);
-        if (killed) state.zombies.splice(zIdx, 1);
+        if (killed) removeZombie(z);
       }
     }
   }
@@ -3829,8 +3837,8 @@
     }
 
     // 1b. Chain-detonate any explosive fuel barrels inside rocket blast radius
-    for (const barrel of state.barrels) {
-      if (barrel.exploded) continue;
+    for (const barrel of state.barrels.slice()) {
+      if (!barrel || barrel.exploded) continue;
       if (Math.hypot(barrel.x - r.x, barrel.y - r.y) <= r.blastRadius + barrel.radius) {
         barrel.hp = 0;
         explodeBarrel(barrel);
@@ -3838,23 +3846,23 @@
     }
 
     // 1c. Damage Military Supply Convoys inside rocket blast radius
-    for (let cIdx = state.convoys.length - 1; cIdx >= 0; cIdx--) {
-      const cv = state.convoys[cIdx];
+    for (const cv of state.convoys.slice()) {
+      if (!cv || state.convoys.indexOf(cv) === -1) continue;
       if (Math.hypot(cv.x - r.x, cv.y - r.y) <= r.blastRadius + cv.w * 0.6) {
         cv.hp -= r.damage;
         cv.hitFlash = 0.14;
         spawnDamageNumber(cv.x, cv.y - 10, r.damage, "#fde047", true);
         if (cv.hp <= 0) {
+          removeConvoy(cv);
           destroyMilitaryConvoy(cv);
-          state.convoys.splice(cIdx, 1);
         }
       }
     }
 
-    // 2. Blast all zombies & bosses inside explosion radius
+    // 2. Blast all zombies & bosses inside explosion radius (snapshot prevents Bloater chain-splice crashes!)
     let blastKills = 0;
-    for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
-      const z = state.zombies[zIdx];
+    for (const z of state.zombies.slice()) {
+      if (!z || z.hp <= 0 || state.zombies.indexOf(z) === -1) continue;
       const dx = z.x - r.x;
       const dy = z.y - r.y;
       const dist = Math.hypot(dx, dy);
@@ -3869,8 +3877,7 @@
         const killed = applyDamageToZombie(z, dealt, true, z.x, z.y - z.radius * 0.4);
         if (killed) {
           blastKills++;
-          const curIdx = state.zombies.indexOf(z);
-          if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+          removeZombie(z);
         }
       }
     }
@@ -3886,14 +3893,13 @@
         const sy = clamp(r.y + Math.sin(ang) * 68, 24, view.height - 40);
         state.shockwaves.push({ x: sx, y: sy, radius: 8, maxRadius: subRad, life: 0.26, maxLife: 0.26 });
         spawnBurst(sx, sy, "#f97316", 14, 190);
-        for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
-          const z = state.zombies[zIdx];
+        for (const z of state.zombies.slice()) {
+          if (!z || z.hp <= 0 || state.zombies.indexOf(z) === -1) continue;
           if (Math.hypot(z.x - sx, z.y - sy) <= subRad + z.radius) {
             const killed = applyDamageToZombie(z, subDmg, true, z.x, z.y - 6);
             if (killed) {
               blastKills++;
-              const curIdx = state.zombies.indexOf(z);
-              if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+              removeZombie(z);
             }
           }
         }
@@ -3933,6 +3939,10 @@
   }
 
   function spawnBurst(x, y, color, count, speedMax) {
+    // Keep total active particles bounded so chain explosions stay smooth on mobile
+    if (state.particles.length > 260) {
+      state.particles.splice(0, state.particles.length - 220);
+    }
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = rand(35, speedMax);
@@ -4322,26 +4332,23 @@
               }
             }
             // Damage Convoys inside napalm drop
-            for (let cIdx = state.convoys.length - 1; cIdx >= 0; cIdx--) {
-              const cv = state.convoys[cIdx];
+            for (const cv of state.convoys.slice()) {
+              if (!cv || state.convoys.indexOf(cv) === -1) continue;
               if (Math.hypot(cv.x - drop.x, cv.y - drop.y) <= blastR + cv.w * 0.5) {
                 cv.hp -= strikeDmg;
                 if (cv.hp <= 0) {
+                  removeConvoy(cv);
                   destroyMilitaryConvoy(cv);
-                  state.convoys.splice(cIdx, 1);
                 }
               }
             }
-            // Shred zombies & chunk Bosses inside napalm drop
-            for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
-              const z = state.zombies[zIdx];
+            // Shred zombies & chunk Bosses inside napalm drop (snapshot avoids Bloater chain-splice crashes!)
+            for (const z of state.zombies.slice()) {
+              if (!z || z.hp <= 0 || state.zombies.indexOf(z) === -1) continue;
               if (Math.hypot(z.x - drop.x, z.y - drop.y) <= blastR + z.radius) {
                 const dmg = z.isBoss ? Math.round(Math.max(strikeDmg * 0.45, z.maxHp * 0.045)) : strikeDmg;
                 const killed = applyDamageToZombie(z, dmg, true, z.x, z.y - 6);
-                if (killed) {
-                  const curIdx = state.zombies.indexOf(z);
-                  if (curIdx !== -1) state.zombies.splice(curIdx, 1);
-                }
+                if (killed) removeZombie(z);
               }
             }
           }
@@ -4488,8 +4495,8 @@
       }
 
       // 1d. Check collision with Armored Military Supply Convoys (shoot open for loot shower!)
-      for (let cIdx = state.convoys.length - 1; cIdx >= 0; cIdx--) {
-        const cv = state.convoys[cIdx];
+      for (const cv of state.convoys.slice()) {
+        if (!cv || state.convoys.indexOf(cv) === -1) continue;
         if (
           b.x >= cv.x - cv.w / 2 - 4 &&
           b.x <= cv.x + cv.w / 2 + 4 &&
@@ -4502,8 +4509,8 @@
           spawnDamageNumber(b.x, b.y - 6, b.damage, "#fde047", b.damage >= 35);
           spawnBurst(b.x, b.y, "#fbbf24", 3, 115);
           if (cv.hp <= 0) {
+            removeConvoy(cv);
             destroyMilitaryConvoy(cv);
-            state.convoys.splice(cIdx, 1);
           }
           consumed = true;
           break;
@@ -4514,9 +4521,9 @@
         continue;
       }
 
-      // 2. Check collision with zombies (including Bosses, Spitters, Riot-Shields, Bloaters, Leapers)
-      for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
-        const z = state.zombies[zIdx];
+      // 2. Check collision with zombies (snapshot keeps piercing bullets & Ricochet safe when Bloaters explode!)
+      for (const z of state.zombies.slice()) {
+        if (!z || z.hp <= 0 || state.zombies.indexOf(z) === -1) continue;
         if (!z.id) z.id = nextZombieId++;
         if (b.hitIds.has(z.id)) continue;
 
@@ -4526,10 +4533,7 @@
         if (dx * dx + dy * dy <= hitR * hitR) {
           b.hitIds.add(z.id);
           const killed = applyDamageToZombie(z, b.damage, b.isHeavy, b.x, b.y);
-          if (killed) {
-            const curIdx = state.zombies.indexOf(z);
-            if (curIdx !== -1) state.zombies.splice(curIdx, 1);
-          }
+          if (killed) removeZombie(z);
 
           // Ricochet Shot Boss Perk: 40% chance to bounce into nearest zombie within 160px!
           const ricoStacks = p.perks ? p.perks.ricochet : 0;
@@ -4544,14 +4548,11 @@
                 bestTarget = cand;
               }
             }
-            if (bestTarget) {
+            if (bestTarget && state.zombies.indexOf(bestTarget) !== -1) {
               state.tracerLines.push({ x1: z.x, y1: z.y, x2: bestTarget.x, y2: bestTarget.y, life: 0.12, maxLife: 0.12 });
               const ricoDmg = Math.max(4, Math.round(b.damage * 0.72));
               const rKilled = applyDamageToZombie(bestTarget, ricoDmg, b.isHeavy, bestTarget.x, bestTarget.y);
-              if (rKilled) {
-                const rIdx = state.zombies.indexOf(bestTarget);
-                if (rIdx !== -1) state.zombies.splice(rIdx, 1);
-              }
+              if (rKilled) removeZombie(bestTarget);
             }
           }
 
@@ -4752,10 +4753,13 @@
       }
     }
 
-    // Update zombies (moving North -> South, gentler steering early on)
-    for (let i = state.zombies.length - 1; i >= 0; i--) {
-      const z = state.zombies[i];
-      if (!z) continue;
+    // Update zombies (snapshot prevents burn-death Bloater explosions from shifting indices mid-loop!)
+    for (const z of state.zombies.slice()) {
+      if (!z || state.zombies.indexOf(z) === -1) continue;
+      if (z.hp <= 0) {
+        removeZombie(z);
+        continue;
+      }
 
       // Elemental Boss Perk timers (Cryo slow & Incendiary burn damage ticks)
       if (z.cryoTimer > 0) z.cryoTimer = Math.max(0, z.cryoTimer - dt);
@@ -4767,8 +4771,7 @@
           spawnBurst(z.x, z.y - 6, "#f97316", 2, 70);
           const burnedDead = applyDamageToZombie(z, z.burnDps, false, z.x, z.y - 8);
           if (burnedDead) {
-            const curIdx = state.zombies.indexOf(z);
-            if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+            removeZombie(z);
             continue;
           }
         }
@@ -4942,7 +4945,7 @@
           const cause = `Overrun by a ${ZOMBIE_TYPES[z.type].name} on Wave ${state.wave}.`;
           damagePlayer(z.damage, cause, false);
           spawnBurst(z.x, z.y, "#65a30d", 10, 140);
-          state.zombies.splice(i, 1);
+          removeZombie(z);
         }
         continue;
       }
@@ -4951,7 +4954,7 @@
         if (z.isBoss) {
           sound.setBossMode(false);
         }
-        state.zombies.splice(i, 1);
+        removeZombie(z);
       }
     }
 
@@ -7258,13 +7261,29 @@
   let lastTimestamp = 0;
 
   function loop(ts) {
+    // Always schedule next frame first so an unexpected error can never permanently freeze the game!
+    requestAnimationFrame(loop);
+
     if (!lastTimestamp) lastTimestamp = ts;
-    const dt = Math.min(0.05, (ts - lastTimestamp) / 1000);
+    const dt = Math.min(0.05, Math.max(0, (ts - lastTimestamp) / 1000));
     lastTimestamp = ts;
 
-    update(dt);
-    render();
-    requestAnimationFrame(loop);
+    try {
+      update(dt);
+    } catch (err) {
+      state.lastFrameError = String(err && err.message ? err.message : err);
+      console.error("[DeadHighway] update error:", err);
+    }
+
+    try {
+      render();
+    } catch (err) {
+      state.lastFrameError = String(err && err.message ? err.message : err);
+      console.error("[DeadHighway] render error:", err);
+      try {
+        ctx.setTransform(view.dpr || 1, 0, 0, view.dpr || 1, 0, 0);
+      } catch (_) {}
+    }
   }
 
   // ==================== INPUT LISTENERS ====================
@@ -7546,6 +7565,7 @@
       audio: sound.getStatus(),
       leaderboardCloudReady: leaderboard.cloudReady,
       leaderboardError: leaderboard.lastError || null,
+      lastFrameError: state.lastFrameError || null,
     }),
   };
 
