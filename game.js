@@ -651,16 +651,33 @@
       layout = "tablet";
     }
 
-    const usableH = Math.max(300, vh - insets.top - insets.bottom);
+    const displayMode = isStandalone ? "standalone" : "browser";
+
+    // Smart minimum safe-area floor for iPhone standalone PWAs in case WebKit reports 0px on first frame
+    let fallbackTop = 0;
+    let fallbackBottom = 0;
+    if (isIPhone && isStandalone && isPortrait) {
+      if (profile === "iphone-dynamic-island") {
+        fallbackTop = 62;
+        fallbackBottom = 28;
+      } else if (profile === "iphone-notch") {
+        fallbackTop = 47;
+        fallbackBottom = 28;
+      } else {
+        fallbackTop = 22;
+      }
+    }
+
+    const effectiveTop = Math.max(insets.top, fallbackTop);
+    const effectiveBottom = Math.max(insets.bottom, fallbackBottom);
+    const usableH = Math.max(300, vh - effectiveTop - effectiveBottom);
     let heightTier = "lg";
     if (usableH < 620) heightTier = "xs";
     else if (usableH < 730) heightTier = "sm";
     else if (usableH < 820) heightTier = "md";
 
-    const displayMode = isStandalone ? "standalone" : "browser";
-
-    view.safeTop = insets.top;
-    view.safeBottom = insets.bottom;
+    view.safeTop = effectiveTop;
+    view.safeBottom = effectiveBottom;
     view.device = {
       profile,
       label,
@@ -671,6 +688,8 @@
       isIPhone,
       vw,
       vh,
+      safeTop: effectiveTop,
+      safeBottom: effectiveBottom,
       usableH,
       dpr: Number(dpr.toFixed(2)),
     };
@@ -682,8 +701,9 @@
     root.dataset.display = displayMode;
     root.style.setProperty("--app-vw", `${vw}px`);
     root.style.setProperty("--app-vh", `${vh}px`);
-    root.style.setProperty("--safe-top", `${insets.top}px`);
-    root.style.setProperty("--safe-bottom", `${insets.bottom}px`);
+    // Never overwrite CSS --safe-top with 0px; only provide fallback floor for max(env(...), fallback)
+    root.style.setProperty("--safe-top-fallback", `${fallbackTop}px`);
+    root.style.setProperty("--safe-bottom-fallback", `${fallbackBottom}px`);
 
     syncDeviceProfileUI();
     return view.device;
@@ -5766,6 +5786,9 @@
   // Boot
   loadAllSprites();
   resize();
+  // Re-measure once iOS WebKit finishes resolving env(safe-area-inset-top) on standalone PWA launch
+  requestAnimationFrame(resize);
+  setTimeout(resize, 250);
   initAmbientWorld();
   setupSettingsUI();
   hudBestEl.textContent = getCurrentBestScore().toLocaleString();
