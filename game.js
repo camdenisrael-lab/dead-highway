@@ -62,8 +62,16 @@
   const settingsNameError = document.getElementById("settings-name-error");
   const lbDiffLabelEl = document.getElementById("lb-diff-label");
   const lbModeBadgeEl = document.getElementById("lb-mode-badge");
+  const lbDailyNoteEl = document.getElementById("lb-daily-note");
   const lbListEl = document.getElementById("lb-list");
   const btnLbRefresh = document.getElementById("btn-lb-refresh");
+  const overlayDaily = document.getElementById("overlay-daily");
+  const dailyModalDateEl = document.getElementById("daily-modal-date");
+  const dailyModalBestEl = document.getElementById("daily-modal-best");
+  const dailyModalWaveEl = document.getElementById("daily-modal-wave");
+  const btnDailyGo = document.getElementById("btn-daily-go");
+  const btnDailyRanks = document.getElementById("btn-daily-ranks");
+  const btnDailyBack = document.getElementById("btn-daily-back");
   const goBestLabelEl = document.getElementById("go-best-label");
   const goSandboxNoteEl = document.getElementById("go-sandbox-note");
   const overlayScores = document.getElementById("overlay-scores");
@@ -1266,6 +1274,7 @@
     const todayKey = getTodayDayKey();
     const labelText = isDaily ? `DAILY (${todayKey})` : DIFFICULTIES[tab].label;
     if (lbDiffLabelEl) lbDiffLabelEl.textContent = labelText;
+    if (lbDailyNoteEl) lbDailyNoteEl.classList.toggle("hidden", !isDaily);
     lbListEl.innerHTML = `<div class="lb-empty">Loading ${labelText} rankings...</div>`;
 
     const res = isDaily
@@ -1374,13 +1383,34 @@
     });
   }
 
-  function openScoresModal(from) {
+  function openDailyModal() {
+    sound.unlock(true);
+    const todayKey = getTodayDayKey();
+    if (dailyModalDateEl) dailyModalDateEl.textContent = todayKey;
+    const rec = state.dailyBest && state.dailyBest.dayKey === todayKey ? state.dailyBest : { score: 0, wave: 0 };
+    if (dailyModalBestEl) dailyModalBestEl.textContent = (rec.score || 0).toLocaleString();
+    if (dailyModalWaveEl) {
+      dailyModalWaveEl.textContent = rec.wave > 0 ? `WAVE ${rec.wave}` : (rec.score > 0 ? "SAVED TODAY" : "NO RUNS YET");
+    }
+    overlayStart.classList.add("hidden");
+    if (overlayDaily) overlayDaily.classList.remove("hidden");
+  }
+
+  function closeDailyModal() {
+    if (overlayDaily) overlayDaily.classList.add("hidden");
+    overlayStart.classList.remove("hidden");
+  }
+
+  function openScoresModal(from, forcedTab) {
     sound.unlock(true);
     state.scoresReturnTo = from;
-    state.leaderboardTab = state.isDailyRun ? "daily" : state.difficulty;
+    state.leaderboardTab = forcedTab || (state.isDailyRun ? "daily" : state.difficulty);
     syncScoresModal();
     if (from === "start") {
       overlayStart.classList.add("hidden");
+      if (overlayDaily) overlayDaily.classList.add("hidden");
+    } else if (from === "daily") {
+      if (overlayDaily) overlayDaily.classList.add("hidden");
     } else if (from === "pause") {
       overlayPause.classList.add("hidden");
     }
@@ -1392,6 +1422,8 @@
     overlayScores.classList.add("hidden");
     if (state.scoresReturnTo === "start") {
       overlayStart.classList.remove("hidden");
+    } else if (state.scoresReturnTo === "daily") {
+      if (overlayDaily) overlayDaily.classList.remove("hidden");
     } else {
       overlayPause.classList.remove("hidden");
     }
@@ -2505,6 +2537,7 @@
     state.gantries = [];
 
     overlayStart.classList.add("hidden");
+    if (overlayDaily) overlayDaily.classList.add("hidden");
     overlayPause.classList.add("hidden");
     if (overlayPerk) overlayPerk.classList.add("hidden");
     pauseSettingsView.classList.add("hidden");
@@ -2557,6 +2590,7 @@
     input.fireHeld = false;
 
     overlayPause.classList.add("hidden");
+    if (overlayDaily) overlayDaily.classList.add("hidden");
     if (overlayPerk) overlayPerk.classList.add("hidden");
     if (dailyPillEl) dailyPillEl.classList.add("hidden");
     if (activePerksBarEl) activePerksBarEl.classList.add("hidden");
@@ -6352,6 +6386,16 @@
     for (const ap of state.acidPuddles) punchCircle(ap.x, ap.y, 58, 0.55);
     for (const tw of state.thrownWrecks) punchCircle(tw.x, tw.y, 110, 0.9);
     for (const br of state.barrels) if (!br.exploded) punchCircle(br.x, br.y, 42, 0.45);
+    for (const hz of state.roadHazards) {
+      const dir = hz.isLeft ? 1 : -1;
+      // Glowing engine fire + swept headlights on the jackknifed semi-truck
+      punchCircle(hz.x + dir * hz.w * 0.2, hz.y + 22, 95, 0.78);
+      punchCircle(hz.x + dir * hz.w * 0.08, hz.y + 62, 115, 0.58);
+    }
+    for (const cv of state.convoys) {
+      // Warm military convoy headlights shining south
+      punchCircle(cv.x, cv.y + cv.h * 0.65, 92, 0.62);
+    }
 
     // Composite darkness mask onto main canvas
     ctx.drawImage(lightCanvas, 0, 0, view.width, view.height);
@@ -6502,63 +6546,447 @@
   }
 
   function drawRoadHazardsAndConvoys() {
-    // 1. Burning Jackknifed 18-Wheeler Bottlenecks
+    // 1. Burning Jackknifed 18-Wheeler Semi-Truck Bottlenecks
     for (const hz of state.roadHazards) {
       ctx.save();
       ctx.translate(hz.x, hz.y);
-      const hw = hz.w / 2;
-      const hh = hz.h / 2;
+      const hw = hz.w * 0.5;
+      const hh = hz.h * 0.5;
+      const dir = hz.isLeft ? 1 : -1;
 
-      // Ground drop shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
-      roundRect(ctx, -hw + 5, -hh + 7, hz.w, hz.h, 8);
-      ctx.fill();
+      // Realistic proportions scaled cleanly across phone (170px) and desktop (245px) widths
+      const trL = clamp(hz.w - 38, 118, 204);
+      const trW = clamp(hz.w * 0.21, 38, 46);
+      const trCx = -10;
+      const trCy = -22;
+      const trAng = 0.14; // ~8 deg diagonal across 2 lanes
+      const trCos = Math.cos(trAng);
+      const trSin = Math.sin(trAng);
 
-      // Main semi trailer body (angled slightly for jackknife look)
+      // Fifth-wheel pivot near front end of trailer
+      const pivotX = trCx + trCos * (trL * 0.5 - 12);
+      const pivotY = trCy + trSin * (trL * 0.5 - 12) + 8;
+      const cabAng = 1.96; // ~112 deg sharp jackknife fold toward south-southwest
+      const cabScale = clamp(hz.w / 225, 0.82, 1.0);
+
+      // Draw vehicle geometry in canonical left-blocking orientation, mirrored when blocking right lanes
       ctx.save();
-      ctx.rotate(hz.isLeft ? 0.08 : -0.08);
-      ctx.fillStyle = "#3f3f46";
-      ctx.strokeStyle = "#f97316";
-      ctx.lineWidth = 2.5;
-      roundRect(ctx, -hw + 6, -hh + 6, hz.w - 12, hz.h - 28, 6);
-      ctx.fill();
-      ctx.stroke();
+      ctx.scale(dir, 1);
 
-      // Ribbed cargo roof lines
-      ctx.strokeStyle = "rgba(255,255,255,0.12)";
-      ctx.lineWidth = 1.5;
-      for (let rx = -hw + 18; rx < hw - 18; rx += 16) {
-        ctx.beginPath();
-        ctx.moveTo(rx, -hh + 10);
-        ctx.lineTo(rx, hh - 26);
-        ctx.stroke();
-      }
+      // 1A. Dark rubber skid marks trailing from North into the wreck
+      ctx.save();
+      ctx.strokeStyle = "rgba(10, 10, 14, 0.55)";
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = "round";
+      const rearX = trCx - trCos * (trL * 0.42);
+      const rearY = trCy - trSin * (trL * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(rearX - 18, -hh - 34);
+      ctx.quadraticCurveTo(rearX - 10, -hh - 4, rearX, rearY - 8);
+      ctx.moveTo(rearX - 6, -hh - 36);
+      ctx.quadraticCurveTo(rearX + 2, -hh - 4, rearX + 10, rearY + 6);
+      ctx.moveTo(pivotX + 8, -hh - 26);
+      ctx.quadraticCurveTo(pivotX + 12, -hh + 6, pivotX - 4, pivotY + 18);
+      ctx.stroke();
       ctx.restore();
 
-      // Burning tractor cab jutting sideways at front
-      ctx.fillStyle = "#7f1d1d";
-      ctx.strokeStyle = "#fbbf24";
+      // 1B. Spilled cargo crate & oil sheen in the crook of the jackknife
+      ctx.save();
+      const debX = -hw * 0.46;
+      const debY = hh * 0.42;
+      // Dark oil slick
+      ctx.fillStyle = "rgba(12, 14, 20, 0.52)";
+      ctx.beginPath();
+      ctx.ellipse(debX + 14, debY + 4, 26, 13, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      // Broken wooden freight pallet / crate
+      ctx.translate(debX, debY);
+      ctx.rotate(-0.32);
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(-13, -8, 28, 19);
+      ctx.fillStyle = "#92400e";
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-14, -10, 26, 18);
+      ctx.strokeRect(-14, -10, 26, 18);
+      ctx.strokeStyle = "#b45309";
+      ctx.beginPath();
+      ctx.moveTo(-14, -10);
+      ctx.lineTo(12, 8);
+      ctx.moveTo(12, -10);
+      ctx.lineTo(-14, 8);
+      ctx.stroke();
+      ctx.restore();
+
+      // 1C. Headlight beams sweeping out from the jackknifed tractor cab onto the asphalt
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(cabAng);
+      ctx.scale(cabScale, cabScale);
+      const beamGrad = ctx.createLinearGradient(64, 0, 128, 0);
+      beamGrad.addColorStop(0, "rgba(254, 243, 199, 0.42)");
+      beamGrad.addColorStop(0.55, "rgba(253, 224, 71, 0.16)");
+      beamGrad.addColorStop(1, "rgba(253, 224, 71, 0)");
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(64, -12);
+      ctx.lineTo(128, -32);
+      ctx.lineTo(128, -2);
+      ctx.lineTo(64, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(64, 5);
+      ctx.lineTo(128, 2);
+      ctx.lineTo(128, 32);
+      ctx.lineTo(64, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 1D. Articulated 53-ft Freight Cargo Trailer
+      ctx.save();
+      ctx.translate(trCx, trCy);
+      ctx.rotate(trAng);
+      const tHw = trL * 0.5;
+      const tHh = trW * 0.5;
+
+      // Ground shadow under trailer
+      ctx.fillStyle = "rgba(0, 0, 0, 0.54)";
+      roundRect(ctx, -tHw + 5, -tHh + 7, trL, trW, 4);
+      ctx.fill();
+
+      // Dual rear tandem black rubber tires protruding slightly from trailer sides
+      ctx.fillStyle = "#111114";
+      ctx.strokeStyle = "#27272a";
+      ctx.lineWidth = 1;
+      for (const tx of [-tHw + 14, -tHw + 30]) {
+        ctx.fillRect(tx, -tHh - 3.5, 11, 5);
+        ctx.strokeRect(tx, -tHh - 3.5, 11, 5);
+        ctx.fillRect(tx, tHh - 1.5, 11, 5);
+        ctx.strokeRect(tx, tHh - 1.5, 11, 5);
+      }
+
+      // Main weathered metallic cargo trailer roof
+      const roofGrad = ctx.createLinearGradient(0, -tHh, 0, tHh);
+      roofGrad.addColorStop(0, "#64748b");
+      roofGrad.addColorStop(0.22, "#94a3b8");
+      roofGrad.addColorStop(0.55, "#6b7280");
+      roofGrad.addColorStop(1, "#3f3f46");
+      ctx.fillStyle = roofGrad;
+      ctx.strokeStyle = "#18181b";
       ctx.lineWidth = 2;
-      roundRect(ctx, hz.isLeft ? -hw + 14 : hw - 64, hh - 30, 50, 26, 5);
+      roundRect(ctx, -tHw, -tHh, trL, trW, 3.5);
       ctx.fill();
       ctx.stroke();
 
-      // Flashing amber hazard beacons + warning text
-      const flash = Math.sin(state.time * 16) > 0;
-      ctx.fillStyle = flash ? "#fde047" : "#f97316";
+      // Aluminum roof rails along top & bottom edges
+      ctx.fillStyle = "rgba(226, 232, 240, 0.35)";
+      ctx.fillRect(-tHw + 2, -tHh + 1.5, trL - 4, 3);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.38)";
+      ctx.fillRect(-tHw + 2, tHh - 4.5, trL - 4, 3);
+
+      // Corrugated steel roof ribs
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.28)";
+      ctx.lineWidth = 1.2;
+      for (let rx = -tHw + 12; rx < tHw - 14; rx += 11) {
+        ctx.beginPath();
+        ctx.moveTo(rx, -tHh + 4);
+        ctx.lineTo(rx, tHh - 4);
+        ctx.stroke();
+      }
+
+      // Rusty apocalyptic weathering patch
+      ctx.fillStyle = "rgba(124, 45, 18, 0.28)";
+      ctx.fillRect(-tHw + 22, -tHh + 6, trL * 0.26, trW * 0.42);
+      ctx.fillRect(tHw * 0.12, 2, trL * 0.22, trW * 0.34);
+
+      // Front refrigeration (reefer) unit mounted on front nose of trailer
+      ctx.fillStyle = "#e2e8f0";
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.4;
+      roundRect(ctx, tHw - 11, -11, 13, 22, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(tHw - 7, -8, 6, 16);
+
+      // Torn-open gash in trailer roof exposing dark interior & wooden crates
+      const gashX = -tHw + trL * 0.32;
+      ctx.fillStyle = "#0f172a";
       ctx.beginPath();
-      ctx.arc(-hw + 14, hh - 10, 5, 0, Math.PI * 2);
-      ctx.arc(hw - 14, hh - 10, 5, 0, Math.PI * 2);
+      ctx.moveTo(gashX - 18, -8);
+      ctx.lineTo(gashX - 4, -12);
+      ctx.lineTo(gashX + 16, -6);
+      ctx.lineTo(gashX + 12, 9);
+      ctx.lineTo(gashX - 8, 11);
+      ctx.lineTo(gashX - 20, 4);
+      ctx.closePath();
+      ctx.fill();
+      // Wooden crates visible inside torn trailer roof
+      ctx.fillStyle = "#b45309";
+      ctx.fillRect(gashX - 11, -6, 11, 10);
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(gashX + 1, -3, 10, 9);
+      // Torn jagged metal rim highlight
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(gashX - 18, -8);
+      ctx.lineTo(gashX - 4, -12);
+      ctx.lineTo(gashX + 16, -6);
+      ctx.stroke();
+
+      // Rear steel bumper + Red/White DOT reflective chevron tape + Brake taillights
+      ctx.fillStyle = "#18181b";
+      ctx.fillRect(-tHw - 3, -tHh + 1, 5, trW - 2);
+      const stripeCount = 6;
+      const stripeH = (trW - 6) / stripeCount;
+      for (let s = 0; s < stripeCount; s++) {
+        ctx.fillStyle = s % 2 === 0 ? "#ef4444" : "#f8fafc";
+        ctx.fillRect(-tHw - 2.5, -tHh + 3 + s * stripeH, 3.2, stripeH);
+      }
+      // Glowing red brake taillights at rear corners
+      ctx.fillStyle = "#ff2e2e";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 7;
+      ctx.fillRect(-tHw - 3, -tHh + 3, 2.5, 6);
+      ctx.fillRect(-tHw - 3, tHh - 9, 2.5, 6);
+      ctx.shadowBlur = 0;
+
+      // Amber side clearance markers along trailer edge
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(-tHw + 10, tHh - 2, 4, 2);
+      ctx.fillRect(0, tHh - 2, 4, 2);
+      ctx.fillRect(tHw - 16, tHh - 2, 4, 2);
+      ctx.restore();
+
+      // 1E. Sharply Jackknifed Long-Nose 18-Wheeler Tractor Cab
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(cabAng);
+      ctx.scale(cabScale, cabScale);
+
+      // Tractor ground shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.56)";
+      roundRect(ctx, -14, -17, 82, 40, 6);
       ctx.fill();
 
-      ctx.font = "900 10px JetBrains Mono, monospace";
+      // Exposed black steel chassis frame rails + fifth-wheel hitch plate
+      ctx.fillStyle = "#18181b";
+      ctx.fillRect(-15, -10, 28, 20);
+      ctx.fillStyle = "#3f3f46";
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#09090b";
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rear dual drive tires (2 tandem axles)
+      ctx.fillStyle = "#09090b";
+      ctx.strokeStyle = "#3f3f46";
+      ctx.lineWidth = 1;
+      for (const tx of [-13, -1]) {
+        ctx.fillRect(tx, -18.5, 10, 7);
+        ctx.strokeRect(tx, -18.5, 10, 7);
+        ctx.fillRect(tx, 11.5, 10, 7);
+        ctx.strokeRect(tx, 11.5, 10, 7);
+      }
+
+      // Silver cylindrical diesel saddle fuel tanks on both sides
+      ctx.fillStyle = "#cbd5e1";
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, 11, -18.5, 16, 5.5, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      roundRect(ctx, 11, 13, 16, 5.5, 2.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Front steer tires (slightly angled into the skid)
+      ctx.save();
+      ctx.translate(50, -16);
+      ctx.rotate(-0.22);
+      ctx.fillStyle = "#09090b";
+      ctx.strokeStyle = "#3f3f46";
+      ctx.fillRect(-6, -3.2, 12, 6.4);
+      ctx.strokeRect(-6, -3.2, 12, 6.4);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(50, 16);
+      ctx.rotate(-0.22);
+      ctx.fillStyle = "#09090b";
+      ctx.strokeStyle = "#3f3f46";
+      ctx.fillRect(-6, -3.2, 12, 6.4);
+      ctx.strokeRect(-6, -3.2, 12, 6.4);
+      ctx.restore();
+
+      // Classic crimson sleeper berth + day cab body
+      const cabGrad = ctx.createLinearGradient(0, -16, 0, 16);
+      cabGrad.addColorStop(0, "#7f1d1d");
+      cabGrad.addColorStop(0.32, "#dc2626");
+      cabGrad.addColorStop(0.68, "#b91c1c");
+      cabGrad.addColorStop(1, "#450a0a");
+      ctx.fillStyle = cabGrad;
+      ctx.strokeStyle = "#18181b";
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, 7, -15.5, 31, 31, 4.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Aerodynamic sleeper roof wind fairing + gold racing stripe
+      ctx.fillStyle = "#991b1b";
+      roundRect(ctx, 10, -12.5, 16, 25, 3);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.72)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(35, 0);
+      ctx.stroke();
+
+      // Twin vertical chrome exhaust smokestacks behind the cab doors
+      for (const ey of [-16, 16]) {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(24, ey, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(24, ey, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Chrome side wing mirrors jutting out on brackets
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(35, -15.5);
+      ctx.lineTo(38, -21);
+      ctx.moveTo(35, 15.5);
+      ctx.lineTo(38, 21);
+      ctx.stroke();
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(36, -23, 3.5, 5.5);
+      ctx.fillRect(36, 17.5, 3.5, 5.5);
+
+      // Sloped dark split windshield with cracked glass highlight
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.1;
+      roundRect(ctx, 33, -12.5, 8.5, 25, 2);
+      ctx.fill();
+      ctx.stroke();
+      // Center windshield mullion bar
+      ctx.fillStyle = "#7f1d1d";
+      ctx.fillRect(33, -1.2, 8.5, 2.4);
+      // Blue glass reflection + jagged crack on right pane
+      ctx.fillStyle = "rgba(125, 211, 252, 0.34)";
+      ctx.fillRect(34.5, -10.8, 5, 8);
+      ctx.fillRect(34.5, 2.8, 5, 8);
+      ctx.strokeStyle = "rgba(224, 242, 254, 0.8)";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(36, 4);
+      ctx.lineTo(38.5, 7);
+      ctx.lineTo(35.5, 9.5);
+      ctx.stroke();
+
+      // Long tapered Peterbilt-style engine hood
+      ctx.fillStyle = cabGrad;
+      ctx.strokeStyle = "#18181b";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(41, -14);
+      ctx.lineTo(61, -11.5);
+      ctx.lineTo(61, 11.5);
+      ctx.lineTo(41, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Center chrome hood trim + hood intake louver
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(42, -1.2, 18.5, 2.4);
+      ctx.fillStyle = "#18181b";
+      ctx.fillRect(45, -9, 10, 2.5);
+      ctx.fillRect(45, 6.5, 10, 2.5);
+
+      // Heavy chrome front bumper + radiator grille
+      ctx.fillStyle = "#e2e8f0";
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.3;
+      roundRect(ctx, 60.5, -15.5, 5.5, 31, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing dual headlights + alternating flashing amber/red hazard beacons
+      const flash = Math.sin(state.time * 16) > 0;
+      ctx.fillStyle = "#fef9c3";
+      ctx.shadowColor = "#fde047";
+      ctx.shadowBlur = 9;
+      ctx.fillRect(64.5, -12, 2.5, 5.5);
+      ctx.fillRect(64.5, 6.5, 2.5, 5.5);
+      ctx.shadowBlur = 0;
+
+      // Flashing cab-roof amber hazard beacons
+      ctx.fillStyle = flash ? "#fde047" : "#f97316";
+      ctx.shadowColor = "#f59e0b";
+      ctx.shadowBlur = flash ? 10 : 4;
+      ctx.beginPath();
+      ctx.arc(31, -8, 2.4, 0, Math.PI * 2);
+      ctx.arc(31, 0, 2.4, 0, Math.PI * 2);
+      ctx.arc(31, 8, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Animated flickering engine fire bursting from under the crumpled hood
+      const flicker = Math.sin(state.time * 26 + hz.y * 0.08);
+      const fireR = 9.5 + flicker * 2.4;
+      const fireGrad = ctx.createRadialGradient(51, -2, 1, 51, -2, fireR * 1.9);
+      fireGrad.addColorStop(0, "rgba(254, 249, 195, 0.95)");
+      fireGrad.addColorStop(0.38, "rgba(249, 115, 22, 0.85)");
+      fireGrad.addColorStop(0.72, "rgba(220, 38, 38, 0.45)");
+      fireGrad.addColorStop(1, "rgba(220, 38, 38, 0)");
+      ctx.fillStyle = fireGrad;
+      ctx.beginPath();
+      ctx.arc(51, -2, fireR * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp inner flame tongues
+      ctx.fillStyle = "#fb923c";
+      ctx.beginPath();
+      ctx.ellipse(50, -3, fireR * 0.85, fireR * 0.55, flicker * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.ellipse(51, -2, fireR * 0.48, fireR * 0.32, -flicker * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore(); // end tractor cab
+
+      ctx.restore(); // end horizontal mirror (dir)
+
+      // 1F. Un-mirrored crisp weathered freight stencil on the cargo trailer roof
+      ctx.save();
+      ctx.translate(trCx * dir, trCy);
+      ctx.rotate(trAng * dir);
+      ctx.font = "900 9px JetBrains Mono, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#fef08a";
-      ctx.strokeStyle = "#000000";
-      ctx.lineWidth = 3;
-      ctx.strokeText("⚠ WRECKED SEMI", 0, -4);
-      ctx.fillText("⚠ WRECKED SEMI", 0, -4);
+      ctx.fillStyle = "rgba(248, 250, 252, 0.72)";
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.lineWidth = 2.4;
+      const labelX = dir > 0 ? trL * 0.16 : -trL * 0.16;
+      ctx.strokeText("I-66 FREIGHT", labelX, 0);
+      ctx.fillText("I-66 FREIGHT", labelX, 0);
+      ctx.restore();
+
       ctx.restore();
     }
 
@@ -6566,36 +6994,135 @@
     for (const cv of state.convoys) {
       ctx.save();
       ctx.translate(cv.x, cv.y);
-      const hw = cv.w / 2;
-      const hh = cv.h / 2;
+      const hw = cv.w * 0.5;
+      const hh = cv.h * 0.5;
 
-      ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+      // Ground drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.54)";
       roundRect(ctx, -hw + 4, -hh + 6, cv.w, cv.h, 6);
       ctx.fill();
 
-      // Olive drab armored military truck chassis + canvas canopy
-      ctx.fillStyle = cv.hitFlash > 0 ? "#fef08a" : "#365314";
-      ctx.strokeStyle = "#84cc16";
-      ctx.lineWidth = 2.2;
-      roundRect(ctx, -hw, -hh, cv.w, cv.h, 7);
+      // Warm south-facing headlight cones on asphalt
+      const hlGrad = ctx.createLinearGradient(0, hh, 0, hh + 56);
+      hlGrad.addColorStop(0, "rgba(254, 243, 199, 0.36)");
+      hlGrad.addColorStop(1, "rgba(254, 243, 199, 0)");
+      ctx.fillStyle = hlGrad;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 8, hh);
+      ctx.lineTo(-hw - 8, hh + 56);
+      ctx.lineTo(hw + 8, hh + 56);
+      ctx.lineTo(hw - 8, hh);
+      ctx.closePath();
+      ctx.fill();
+
+      // 6 Rugged military off-road tires (rear tandem axles + front steer axle)
+      ctx.fillStyle = "#09090b";
+      ctx.strokeStyle = "#3f3f46";
+      ctx.lineWidth = 1;
+      for (const ty of [-hh + 11, -hh + 27, hh - 21]) {
+        ctx.fillRect(-hw - 3.5, ty, 5.5, 13);
+        ctx.strokeRect(-hw - 3.5, ty, 5.5, 13);
+        ctx.fillRect(hw - 2, ty, 5.5, 13);
+        ctx.strokeRect(hw - 2, ty, 5.5, 13);
+      }
+
+      // Main armored chassis body
+      const bodyFill = cv.hitFlash > 0 ? "#fef08a" : "#3f6212";
+      ctx.fillStyle = bodyFill;
+      ctx.strokeStyle = "#1a2e05";
+      ctx.lineWidth = 2;
+      roundRect(ctx, -hw, -hh, cv.w, cv.h - 4, 6);
       ctx.fill();
       ctx.stroke();
 
-      // Front armored cab & windshield
-      ctx.fillStyle = "#1a2e05";
-      ctx.fillRect(-hw + 5, hh - 26, cv.w - 10, 20);
-      ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(-hw + 8, hh - 18, cv.w - 16, 7);
+      // Rear cargo bed tactical ribbed canvas canopy
+      const bedH = cv.h * 0.58;
+      const canvasGrad = ctx.createLinearGradient(-hw, 0, hw, 0);
+      canvasGrad.addColorStop(0, cv.hitFlash > 0 ? "#fde047" : "#365314");
+      canvasGrad.addColorStop(0.5, cv.hitFlash > 0 ? "#fef9c3" : "#4d7c0f");
+      canvasGrad.addColorStop(1, cv.hitFlash > 0 ? "#fde047" : "#2f4a11");
+      ctx.fillStyle = canvasGrad;
+      ctx.strokeStyle = "#84cc16";
+      ctx.lineWidth = 1.4;
+      roundRect(ctx, -hw + 2.5, -hh + 3, cv.w - 5, bedH, 4);
+      ctx.fill();
+      ctx.stroke();
 
-      // Military star + loot crate icon
-      ctx.font = "900 13px sans-serif";
+      // Canvas roof support ribs
+      ctx.strokeStyle = "rgba(20, 36, 6, 0.45)";
+      ctx.lineWidth = 1.6;
+      for (let ry = -hh + 13; ry < -hh + bedH - 4; ry += 12) {
+        ctx.beginPath();
+        ctx.moveTo(-hw + 4, ry);
+        ctx.lineTo(hw - 4, ry);
+        ctx.stroke();
+      }
+
+      // Open rear tailgate edge showing wooden ammo crates peeking out
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(-hw + 8, -hh + 1, 14, 5);
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(hw - 22, -hh + 1, 14, 5);
+      // Rear brake lights
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-hw + 3, -hh, 5, 2.5);
+      ctx.fillRect(hw - 8, -hh, 5, 2.5);
+
+      // Armored cab roof + circular turret/commander hatch
+      const cabTop = -hh + bedH + 5;
+      ctx.fillStyle = cv.hitFlash > 0 ? "#fef08a" : "#273b0d";
+      ctx.strokeStyle = "#142006";
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, -hw + 4, cabTop, cv.w - 8, 17, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#365314";
+      ctx.beginPath();
+      ctx.arc(-6, cabTop + 8.5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Sloped armored split windshield with blast-cage bars
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-hw + 7, cabTop + 13, cv.w - 14, 7.5);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.48)";
+      ctx.fillRect(-hw + 8.5, cabTop + 14.5, (cv.w - 20) * 0.47, 4.5);
+      ctx.fillRect(1.5, cabTop + 14.5, (cv.w - 20) * 0.47, 4.5);
+
+      // Armored hood with dark cooling louvers
+      const hoodTop = cabTop + 21;
+      ctx.fillStyle = cv.hitFlash > 0 ? "#fef08a" : "#365314";
+      ctx.fillRect(-hw + 6, hoodTop, cv.w - 12, hh - hoodTop - 5);
+      ctx.fillStyle = "#18181b";
+      ctx.fillRect(-hw + 11, hoodTop + 3, cv.w - 22, 2.2);
+      ctx.fillRect(-hw + 11, hoodTop + 7, cv.w - 22, 2.2);
+
+      // Heavy matte-black steel front ram bumper + glowing headlights
+      ctx.fillStyle = "#18181b";
+      ctx.strokeStyle = "#52525b";
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, -hw - 1, hh - 6, cv.w + 2, 6, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fef08a";
+      ctx.shadowColor = "#fde047";
+      ctx.shadowBlur = 7;
+      ctx.fillRect(-hw + 6, hh - 3, 6, 3);
+      ctx.fillRect(hw - 12, hh - 3, 6, 3);
+      ctx.shadowBlur = 0;
+
+      // Crisp military star + LOOT stencil on canopy roof
+      ctx.font = "900 12px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+      ctx.strokeStyle = "rgba(0,0,0,0.72)";
+      ctx.lineWidth = 2.6;
+      ctx.strokeText("★ LOOT", 0, -hh + bedH * 0.54);
       ctx.fillStyle = "#fef08a";
-      ctx.fillText("★ LOOT", 0, -10);
+      ctx.fillText("★ LOOT", 0, -hh + bedH * 0.54);
 
       // HP bar above convoy
-      const bw = cv.w + 10;
+      const bw = cv.w + 12;
       const ratio = clamp(cv.hp / Math.max(1, cv.maxHp), 0, 1);
       ctx.fillStyle = "rgba(0,0,0,0.88)";
       ctx.fillRect(-bw / 2, -hh - 12, bw, 6);
@@ -6792,6 +7319,8 @@
     } else if (e.code === "KeyP" || e.code === "Escape") {
       if (overlayScores && !overlayScores.classList.contains("hidden")) {
         closeScoresModal();
+      } else if (overlayDaily && !overlayDaily.classList.contains("hidden")) {
+        closeDailyModal();
       } else if (!pauseSettingsView.classList.contains("hidden")) {
         closeSettings();
       } else if (state.mode === "playing" || state.mode === "paused") {
@@ -6907,7 +7436,10 @@
   window.addEventListener("pointercancel", endPointer);
 
   btnStart.addEventListener("click", () => startNewRun(false, false));
-  if (btnStartDaily) btnStartDaily.addEventListener("click", () => startNewRun(false, true));
+  if (btnStartDaily) btnStartDaily.addEventListener("click", openDailyModal);
+  if (btnDailyGo) btnDailyGo.addEventListener("click", () => startNewRun(false, true));
+  if (btnDailyRanks) btnDailyRanks.addEventListener("click", () => openScoresModal("daily", "daily"));
+  if (btnDailyBack) btnDailyBack.addEventListener("click", closeDailyModal);
   btnRestart.addEventListener("click", () => startNewRun(false, state.isDailyRun));
   btnResume.addEventListener("click", togglePause);
   btnRestartPause.addEventListener("click", () => startNewRun(false, state.isDailyRun));
