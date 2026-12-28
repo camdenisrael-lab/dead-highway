@@ -1042,6 +1042,136 @@
       osc2.stop(now + dur + 0.04);
     }
 
+    playAirstrikeFlyover() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      const bus = this.buses.weapons;
+
+      // 1. Screaming jet turbine Doppler pass (filtered broadband noise sweep)
+      const { src: jetNoise, startOffset } = this._makeNoise(1.15);
+      const bp = this.ctx.createBiquadFilter();
+      const jGain = this.ctx.createGain();
+      bp.type = "bandpass";
+      bp.Q.setValueAtTime(2.6, now);
+      bp.frequency.setValueAtTime(1900, now);
+      bp.frequency.exponentialRampToValueAtTime(340, now + 1.15);
+      jGain.gain.setValueAtTime(0.01, now);
+      jGain.gain.linearRampToValueAtTime(0.55, now + 0.35);
+      jGain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+      jetNoise.connect(bp);
+      bp.connect(jGain);
+      jGain.connect(bus);
+      jetNoise.start(now, startOffset, 1.18);
+
+      // 2. Iconic A-10 Warthog "BRRRRRRT!" low sawtooth rattle
+      const brrt = this.ctx.createOscillator();
+      const brrtLp = this.ctx.createBiquadFilter();
+      const brrtGain = this.ctx.createGain();
+      brrt.type = "sawtooth";
+      brrt.frequency.setValueAtTime(72, now + 0.25);
+      brrt.frequency.linearRampToValueAtTime(64, now + 0.85);
+      brrtLp.type = "lowpass";
+      brrtLp.frequency.setValueAtTime(520, now + 0.25);
+      brrtGain.gain.setValueAtTime(0.001, now + 0.24);
+      brrtGain.gain.linearRampToValueAtTime(0.45, now + 0.29);
+      brrtGain.gain.setValueAtTime(0.42, now + 0.78);
+      brrtGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+      brrt.connect(brrtLp);
+      brrtLp.connect(brrtGain);
+      brrtGain.connect(bus);
+      brrt.start(now + 0.24);
+      brrt.stop(now + 0.92);
+    }
+
+    playBloaterBurst() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      const bus = this.buses.zombies;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.32);
+      gain.gain.setValueAtTime(0.58, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(now);
+      osc.stop(now + 0.36);
+
+      const { src, startOffset } = this._makeNoise(0.28);
+      const bp = this.ctx.createBiquadFilter();
+      const ng = this.ctx.createGain();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(620, now);
+      bp.frequency.exponentialRampToValueAtTime(180, now + 0.28);
+      ng.gain.setValueAtTime(0.42, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(bus);
+      src.start(now, startOffset, 0.29);
+    }
+
+    playLeaperPounce() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      const bus = this.buses.zombies;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + 0.14);
+      osc.frequency.exponentialRampToValueAtTime(190, now + 0.26);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+      osc.connect(gain);
+      gain.connect(bus);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    }
+
+    playPerkSelect() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      const bus = this.buses.damage;
+      const notes = [392.0, 493.88, 587.33, 783.99];
+      notes.forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const t = now + idx * 0.06;
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(f, t);
+        gain.gain.setValueAtTime(0.26, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+        osc.connect(gain);
+        gain.connect(bus);
+        osc.start(t);
+        osc.stop(t + 0.36);
+      });
+    }
+
+    playBadgeUnlock() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      const bus = this.buses.damage;
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      notes.forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const t = now + idx * 0.065;
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, t);
+        gain.gain.setValueAtTime(0.24, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+        osc.connect(gain);
+        gain.connect(bus);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
+    }
+
     playTestChime() {
       if (this.ctx && (this.ctx.state !== "running" || this.ctx.currentTime === 0)) {
         this.forceReset();

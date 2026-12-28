@@ -1,20 +1,35 @@
 // Dead Highway — Global Leaderboard Service (Firebase Cloud Firestore + Offline Local Fallback)
+// Supports per-difficulty leaderboards (easy/normal/hard), Callsign Badges, and Daily Challenge!
 (function () {
   "use strict";
 
   const LOCAL_LB_KEY = "dead_highway_local_lb_v2";
+  const LOCAL_DAILY_LB_KEY = "dead_highway_daily_lb_v1";
   const LOCAL_UID_KEY = "dead_highway_device_uid_v1";
   const PENDING_SYNC_KEY = "dead_highway_pending_sync_v2";
   const FIREBASE_SDK_VER = "11.6.0";
   const VALID_DIFFS = ["easy", "normal", "hard"];
+  const ALLOWED_BADGES = new Set(["", "☠", "🔥", "🚀", "❄️", "⚡", "✈️"]);
 
   function sanitizeName(raw) {
-    const cleaned = String(raw || "")
+    return String(raw || "")
       .replace(/\s+/g, " ")
       .replace(/[<>]/g, "")
       .trim()
       .slice(0, 16);
-    return cleaned;
+  }
+
+  function sanitizeBadge(raw) {
+    const s = String(raw || "").trim();
+    return ALLOWED_BADGES.has(s) ? s : "";
+  }
+
+  function getTodayDayKey() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
   }
 
   function getOrCreateLocalUid() {
@@ -52,6 +67,24 @@
     } catch (_) {}
   }
 
+  function loadLocalDailyBoard(dayKey) {
+    try {
+      const raw = localStorage.getItem(LOCAL_DAILY_LB_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.dayKey === dayKey && Array.isArray(parsed.entries)) {
+        return parsed.entries;
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function saveLocalDailyBoard(dayKey, entries) {
+    try {
+      localStorage.setItem(LOCAL_DAILY_LB_KEY, JSON.stringify({ dayKey, entries }));
+    } catch (_) {}
+  }
+
   function loadPendingSync() {
     try {
       const raw = localStorage.getItem(PENDING_SYNC_KEY);
@@ -81,8 +114,10 @@
           prev.wave = Math.max(prev.wave, entry.wave);
           prev.name = entry.name;
           prev.uid = entry.uid;
+          if (entry.badge) prev.badge = entry.badge;
         } else {
           prev.wave = Math.max(prev.wave, entry.wave);
+          if (!prev.badge && entry.badge) prev.badge = entry.badge;
         }
         if (entry.isMe) prev.isMe = true;
       }
@@ -160,9 +195,10 @@
       return this.initPromise;
     }
 
-    _upsertLocalEntry(difficulty, uid, name, score, wave) {
+    _upsertLocalEntry(difficulty, uid, name, score, wave, badge) {
       const diff = VALID_DIFFS.includes(difficulty) ? difficulty : "normal";
       const cleanName = sanitizeName(name);
+      const cleanBadge = sanitizeBadge(badge);
       const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
       const cleanWave = Math.max(1, Math.floor(Number(wave) || 1));
       if (cleanName.length < 2 || cleanScore <= 0) return;
@@ -179,6 +215,7 @@
       if (existing) {
         existing.uid = uid;
         existing.name = cleanName;
+        existing.badge = cleanBadge || existing.badge || "";
         existing.score = Math.max(existing.score, cleanScore);
         existing.wave = Math.max(existing.wave || 1, cleanWave);
         if (isSelf) existing.isLocalSelf = true;
@@ -186,16 +223,17 @@
         list.push({
           uid,
           name: cleanName,
+          badge: cleanBadge,
           score: cleanScore,
           wave: cleanWave,
           isLocalSelf: isSelf,
         });
       }
-      // Collapse any leftover local duplicates before saving
       const collapsed = dedupeEntriesByName(
         list.map((e) => ({
           uid: e.uid,
           name: sanitizeName(e.name) || "SURVIVOR",
+          badge: sanitizeBadge(e.badge),
           score: Math.floor(e.score || 0),
           wave: Math.max(1, Math.floor(e.wave || 1)),
           isMe: Boolean(e.isLocalSelf),
@@ -203,6 +241,7 @@
       ).map((e) => ({
         uid: e.uid,
         name: e.name,
+        badge: e.badge || "",
         score: e.score,
         wave: e.wave,
         isLocalSelf: e.isMe,
@@ -211,15 +250,52 @@
       saveLocalBoard(board);
     }
 
-    async submitScore(difficulty, name, score, wave) {
+    _upsertLocalDailyEntry(dayKey, uid, name, score, wave, badge) {
+      const cleanName = sanitizeName(name);
+      const cleanBadge = sanitizeBadge(badge);
+      const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
+      const cleanWave = Math.max(1, Math.floor(Number(wave) || 1));
+      if (cleanName.length < 2 || cleanScore <= 0) return;
+
+      const list = loadLocalDailyBoard(dayKey);
+      const isSelf = uid === this.localUid || uid === this.cloudUid;
+      list.push({
+        uid,
+        name: cleanName,
+        badge: cleanBadge,
+        score: cleanScore,
+        wave: cleanWave,
+        isLocalSelf: isSelf,
+      });
+      const collapsed = dedupeEntriesByName(
+        list.map((e) => ({
+          uid: e.uid,
+          name: sanitizeName(e.name) || "SURVIVOR",
+          badge: sanitizeBadge(e.badge),
+          score: Math.floor(e.score || 0),
+          wave: Math.max(1, Math.floor(e.wave || 1)),
+          isMe: Boolean(e.isLocalSelf),
+        }))
+      ).map((e) => ({
+        uid: e.uid,
+        name: e.name,
+        badge: e.badge || "",
+        score: e.score,
+        wave: e.wave,
+        isLocalSelf: e.isMe,
+      }));
+      saveLocalDailyBoard(dayKey, collapsed);
+    }
+
+    async submitScore(difficulty, name, score, wave, badge) {
       const diff = VALID_DIFFS.includes(difficulty) ? difficulty : "normal";
       const cleanName = sanitizeName(name);
+      const cleanBadge = sanitizeBadge(badge);
       const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
       const cleanWave = Math.max(1, Math.floor(Number(wave) || 1));
       if (cleanName.length < 2 || cleanScore <= 0) return false;
 
-      // Always save locally right away (instant UI & offline resilience)
-      this._upsertLocalEntry(diff, this.getMyUid(), cleanName, cleanScore, cleanWave);
+      this._upsertLocalEntry(diff, this.getMyUid(), cleanName, cleanScore, cleanWave, cleanBadge);
 
       if (!this.isConfigured()) return true;
 
@@ -229,6 +305,7 @@
         const prev = pending[diff];
         pending[diff] = {
           name: cleanName,
+          badge: cleanBadge,
           score: prev ? Math.max(prev.score, cleanScore) : cleanScore,
           wave: prev ? Math.max(prev.wave, cleanWave) : cleanWave,
         };
@@ -250,15 +327,30 @@
           }
         } catch (_) {}
 
-        await setDoc(ref, {
+        const payload = {
           name: cleanName,
           score: Math.min(100000000, bestScore),
           wave: Math.min(999, Math.max(1, bestWave)),
           difficulty: diff,
+          badge: cleanBadge,
           updatedAt: serverTimestamp(),
-        });
+        };
 
-        this._upsertLocalEntry(diff, this.cloudUid, cleanName, bestScore, bestWave);
+        try {
+          await setDoc(ref, payload);
+        } catch (writeErr) {
+          // Graceful fallback if user hasn't published updated badge rules in Firebase Console yet
+          const fallbackPayload = {
+            name: payload.name,
+            score: payload.score,
+            wave: payload.wave,
+            difficulty: payload.difficulty,
+            updatedAt: serverTimestamp(),
+          };
+          await setDoc(ref, fallbackPayload);
+        }
+
+        this._upsertLocalEntry(diff, this.cloudUid, cleanName, bestScore, bestWave, cleanBadge);
         return true;
       } catch (err) {
         this.lastError = err && err.message ? err.message : "Could not sync score";
@@ -266,10 +358,57 @@
         const prev = pending[diff];
         pending[diff] = {
           name: cleanName,
+          badge: cleanBadge,
           score: prev ? Math.max(prev.score, cleanScore) : cleanScore,
           wave: prev ? Math.max(prev.wave, cleanWave) : cleanWave,
         };
         savePendingSync(pending);
+        return false;
+      }
+    }
+
+    async submitDailyScore(dayKey, name, score, wave, badge) {
+      const cleanDay = /^\d{4}-\d{2}-\d{2}$/.test(dayKey || "") ? dayKey : getTodayDayKey();
+      const cleanName = sanitizeName(name);
+      const cleanBadge = sanitizeBadge(badge);
+      const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
+      const cleanWave = Math.max(1, Math.floor(Number(wave) || 1));
+      if (cleanName.length < 2 || cleanScore <= 0) return false;
+
+      this._upsertLocalDailyEntry(cleanDay, this.getMyUid(), cleanName, cleanScore, cleanWave, cleanBadge);
+      if (!this.isConfigured()) return true;
+
+      const ok = await this.init();
+      if (!ok || !this.cloudReady) return false;
+
+      try {
+        const { doc, getDoc, setDoc, serverTimestamp } = this.fsMod;
+        const docId = `${cleanDay}_${this.cloudUid}`;
+        const ref = doc(this.db, "leaderboard_daily", docId);
+        let bestScore = cleanScore;
+        let bestWave = cleanWave;
+        try {
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            const prev = snap.data();
+            if (typeof prev.score === "number") bestScore = Math.max(bestScore, prev.score);
+            if (typeof prev.wave === "number") bestWave = Math.max(bestWave, prev.wave);
+          }
+        } catch (_) {}
+
+        await setDoc(ref, {
+          name: cleanName,
+          score: Math.min(100000000, bestScore),
+          wave: Math.min(999, Math.max(1, bestWave)),
+          dayKey: cleanDay,
+          badge: cleanBadge,
+          updatedAt: serverTimestamp(),
+        });
+
+        this._upsertLocalDailyEntry(cleanDay, this.cloudUid, cleanName, bestScore, bestWave, cleanBadge);
+        return true;
+      } catch (err) {
+        this.lastError = err && err.message ? err.message : "Could not sync daily score";
         return false;
       }
     }
@@ -282,17 +421,17 @@
       for (const diff of keys) {
         const item = pending[diff];
         if (!item || !item.score) continue;
-        const synced = await this.submitScore(diff, item.name, item.score, item.wave);
+        const synced = await this.submitScore(diff, item.name, item.score, item.wave, item.badge || "");
         if (!synced) remaining[diff] = item;
       }
       savePendingSync(remaining);
     }
 
-    async updatePlayerName(newName, bestScoresByDiff) {
+    async updatePlayerIdentity(newName, newBadge, bestScoresByDiff) {
       const cleanName = sanitizeName(newName);
+      const cleanBadge = sanitizeBadge(newBadge);
       if (cleanName.length < 2) return;
 
-      // Update local entries immediately & ensure any existing personal bests appear right away
       const board = loadLocalBoard();
       const myUids = new Set([this.localUid, this.cloudUid].filter(Boolean));
       for (const d of VALID_DIFFS) {
@@ -300,6 +439,7 @@
         for (const row of board[d]) {
           if (myUids.has(row.uid) || row.isLocalSelf) {
             row.name = cleanName;
+            row.badge = cleanBadge;
           }
         }
       }
@@ -309,19 +449,23 @@
         for (const d of VALID_DIFFS) {
           const rec = bestScoresByDiff[d];
           if (rec && rec.score > 0) {
-            this._upsertLocalEntry(d, this.getMyUid(), cleanName, rec.score, Math.max(1, rec.wave || 1));
+            this._upsertLocalEntry(d, this.getMyUid(), cleanName, rec.score, Math.max(1, rec.wave || 1), cleanBadge);
           }
         }
       }
 
-      // Update existing cloud scores where player has a record > 0
       if (!this.isConfigured() || !bestScoresByDiff) return;
       for (const d of VALID_DIFFS) {
         const rec = bestScoresByDiff[d];
         if (rec && rec.score > 0) {
-          await this.submitScore(d, cleanName, rec.score, Math.max(1, rec.wave || 1));
+          await this.submitScore(d, cleanName, rec.score, Math.max(1, rec.wave || 1), cleanBadge);
         }
       }
+    }
+
+    // Backward-compatible alias
+    async updatePlayerName(newName, bestScoresByDiff, badge) {
+      return this.updatePlayerIdentity(newName, badge || "", bestScoresByDiff);
     }
 
     async fetchLeaderboard(difficulty) {
@@ -345,6 +489,7 @@
               rawEntries.push({
                 uid: docSnap.id,
                 name: sanitizeName(d.name) || "SURVIVOR",
+                badge: sanitizeBadge(d.badge),
                 score: Math.floor(d.score),
                 wave: Math.max(1, Math.floor(d.wave || 1)),
                 isMe: docSnap.id === this.cloudUid,
@@ -362,6 +507,7 @@
       const rawEntries = (board[diff] || []).map((e) => ({
         uid: e.uid,
         name: sanitizeName(e.name) || "SURVIVOR",
+        badge: sanitizeBadge(e.badge),
         score: Math.floor(e.score || 0),
         wave: Math.max(1, Math.floor(e.wave || 1)),
         isMe: myUids.has(e.uid) || Boolean(e.isLocalSelf),
@@ -373,8 +519,63 @@
         error: this.lastError,
       };
     }
+
+    async fetchDailyLeaderboard(dayKey) {
+      const cleanDay = /^\d{4}-\d{2}-\d{2}$/.test(dayKey || "") ? dayKey : getTodayDayKey();
+
+      if (this.isConfigured()) {
+        const ok = await this.init();
+        if (ok && this.cloudReady) {
+          try {
+            const { collection, query, where, limit, getDocs } = this.fsMod;
+            // Single-field where() avoids composite index requirements — sort client-side!
+            const q = query(
+              collection(this.db, "leaderboard_daily"),
+              where("dayKey", "==", cleanDay),
+              limit(60)
+            );
+            const snap = await getDocs(q);
+            const rawEntries = [];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              if (!d || typeof d.score !== "number") return;
+              rawEntries.push({
+                uid: docSnap.id,
+                name: sanitizeName(d.name) || "SURVIVOR",
+                badge: sanitizeBadge(d.badge),
+                score: Math.floor(d.score),
+                wave: Math.max(1, Math.floor(d.wave || 1)),
+                isMe: docSnap.id === `${cleanDay}_${this.cloudUid}`,
+              });
+            });
+            return { mode: "cloud", configured: true, dayKey: cleanDay, entries: dedupeEntriesByName(rawEntries), error: "" };
+          } catch (err) {
+            this.lastError = err && err.message ? err.message : "Could not load daily scores";
+          }
+        }
+      }
+
+      const list = loadLocalDailyBoard(cleanDay);
+      const myUids = new Set([this.localUid, this.cloudUid].filter(Boolean));
+      const rawEntries = list.map((e) => ({
+        uid: e.uid,
+        name: sanitizeName(e.name) || "SURVIVOR",
+        badge: sanitizeBadge(e.badge),
+        score: Math.floor(e.score || 0),
+        wave: Math.max(1, Math.floor(e.wave || 1)),
+        isMe: myUids.has(e.uid) || Boolean(e.isLocalSelf),
+      }));
+      return {
+        mode: "local",
+        configured: this.isConfigured(),
+        dayKey: cleanDay,
+        entries: dedupeEntriesByName(rawEntries),
+        error: this.lastError,
+      };
+    }
   }
 
   window.LeaderboardService = LeaderboardService;
   window.sanitizePlayerName = sanitizeName;
+  window.getTodayDayKey = getTodayDayKey;
 })();

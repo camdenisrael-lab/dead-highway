@@ -121,6 +121,41 @@ body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
+.daily-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.72);
+  color: #bae6fd;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.active-perks-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.perk-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #fef08a;
+  background: rgba(18, 20, 26, 0.85);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
 .sandbox-note {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1420,7 +1455,156 @@ body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
+}
+
+.scores-grid.four-col {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+
+.sdc-name.daily { color: #38bdf8; }
+
+.daily-btn {
+  border-color: rgba(56, 189, 248, 0.5) !important;
+  color: #bae6fd !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+}
+
+.daily-btn:hover {
+  background: rgba(56, 189, 248, 0.24) !important;
+}
+
+/* Badges Picker in Settings */
+.badges-wrap {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.badges-subhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 7px;
+}
+
+.badges-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.badge-slot-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 5px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+}
+
+.badge-slot-btn.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.badge-slot-btn.equipped {
+  border-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.18);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
+
+.badge-slot-icon {
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+.badge-slot-name {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f3f4f6;
+}
+
+.badge-slot-hint {
+  font-size: 8px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.2;
+}
+
+/* Boss-Kill Roguelike Perk Draft Modal */
+.perk-choices-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.perk-card-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 16px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(245, 158, 11, 0.45);
+  background: linear-gradient(180deg, rgba(34, 30, 24, 0.94) 0%, rgba(16, 18, 22, 0.96) 100%);
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.perk-card-btn:hover {
+  transform: translateY(-3px);
+  border-color: #fde047;
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.28);
+}
+
+.perk-card-icon {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.perk-card-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  color: #fef08a;
+}
+
+.perk-card-desc {
+  font-size: 12px;
+  line-height: 1.38;
+  color: #d1d5db;
+}
+
+.perk-card-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+}
+
+.lb-badge-icon {
+  margin-right: 4px;
 }
 
 .score-diff-card {
@@ -2105,14 +2289,41 @@ kbd {
   }
   .start-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
   }
   .start-actions #btn-start {
     grid-column: 1 / -1;
     width: 100%;
     padding: 12px 14px;
     font-size: 17px;
+  }
+  .start-actions .secondary-btn {
+    padding: 9px 6px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .scores-grid.four-col {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .perk-choices-grid {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .perk-card-btn {
+    padding: 12px 10px;
+    gap: 4px;
+  }
+  .perk-card-icon {
+    font-size: 26px;
+  }
+  .perk-card-title {
+    font-size: 17px;
+  }
+  .badges-picker-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
   .primary-btn,
   .secondary-btn {

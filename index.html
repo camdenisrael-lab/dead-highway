@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-title" content="Dead Highway" />
   <meta name="theme-color" content="#101113" />
   <title>DEAD HIGHWAY // Interstate 66 Survival</title>
-  <link rel="manifest" href="manifest.json?v=32" />
+  <link rel="manifest" href="manifest.json?v=33" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="styles.css?v=32" />
+  <link rel="stylesheet" href="styles.css?v=33" />
 </head>
 <body>
   <div id="game-shell">
@@ -49,6 +49,7 @@
             </span>
           </div>
         </div>
+        <div id="active-perks-bar" class="active-perks-bar hidden" aria-label="Active Boss Perks"></div>
       </div>
 
       <div class="hud-center">
@@ -62,6 +63,7 @@
             <span id="hud-weather">☀️ CLEAR</span>
           </div>
         </div>
+        <div id="daily-pill" class="daily-pill hidden">📅 DAILY CHALLENGE • SAME SEED FOR ALL</div>
         <div id="sandbox-pill" class="sandbox-pill hidden">🧪 SANDBOX MODE • HIGH SCORE NOT SAVED</div>
       </div>
 
@@ -187,6 +189,10 @@
         <button id="adm-daynight" class="mini-btn" type="button">🌗 DAY / NIGHT</button>
         <button id="adm-spawn-barrels" class="mini-btn" type="button">🛢️ FUEL BARRELS</button>
         <button id="adm-spawn-choice" class="mini-btn" type="button">🧱 CHOICE WALL</button>
+        <button id="adm-airstrike" class="mini-btn" type="button">✈️ AIRSTRIKE</button>
+        <button id="adm-spawn-convoy" class="mini-btn" type="button">🚚 CONVOY TRUCK</button>
+        <button id="adm-spawn-semi" class="mini-btn" type="button">🚛 SEMI HAZARD</button>
+        <button id="adm-perk-draft" class="mini-btn" type="button">⚡ PERK DRAFT</button>
         <button id="adm-clear-zombies" class="mini-btn danger" type="button">💀 CLEAR HORDE</button>
       </div>
     </aside>
@@ -245,8 +251,11 @@
           <button id="btn-start" class="primary-btn" type="button">
             DEPLOY ON HIGHWAY
           </button>
+          <button id="btn-start-daily" class="secondary-btn daily-btn" type="button" title="Same seeded highway run for all players today">
+            📅 DAILY
+          </button>
           <button id="btn-open-scores-start" class="secondary-btn" type="button">
-            🏆 LEADERBOARD
+            🏆 RANKS
           </button>
           <button id="btn-open-settings-start" class="secondary-btn" type="button">
             ⚙ SETTINGS
@@ -287,6 +296,13 @@
               <button id="btn-settings-name-save" class="mini-btn accent" type="button">SAVE</button>
             </div>
             <p id="settings-name-error" class="admin-auth-msg hidden"></p>
+            <div class="badges-wrap">
+              <div class="badges-subhead">
+                <span>🏅 LEADERBOARD BADGE</span>
+                <span id="badges-count-label">0 / 6 UNLOCKED</span>
+              </div>
+              <div id="badges-picker-grid" class="badges-picker-grid"></div>
+            </div>
           </div>
 
           <div class="settings-section">
@@ -469,6 +485,17 @@
       </div>
     </section>
 
+    <!-- Boss-Kill Roguelike Perk Draft Overlay -->
+    <section id="overlay-perk" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="perk-modal-title">
+      <div class="modal-card compact-wide perk-modal-card">
+        <div class="hazard-strip"></div>
+        <div class="interstate-badge">☠ BOSS DEFEATED // TACTICAL UPGRADE</div>
+        <h2 id="perk-modal-title" class="modal-title">CHOOSE A PERK</h2>
+        <p class="subtitle">Permanent bonus for the rest of this run—never lost on damage!</p>
+        <div id="perk-choices-grid" class="perk-choices-grid"></div>
+      </div>
+    </section>
+
     <!-- Top Scores & Global Leaderboard Overlay -->
     <section id="overlay-scores" class="overlay hidden">
       <div class="modal-card compact-wide scores-modal-card">
@@ -477,7 +504,7 @@
         <h2 class="modal-title">TOP SCORES</h2>
 
         <div class="settings-scroll-body">
-          <div class="scores-grid">
+          <div class="scores-grid four-col">
             <button type="button" class="score-diff-card" data-score-diff="easy">
               <div class="sdc-header">
                 <span class="sdc-name easy">EASY</span>
@@ -503,6 +530,15 @@
               </div>
               <div id="best-score-hard" class="sdc-score">0</div>
               <div id="best-wave-hard" class="sdc-wave">BEST WAVE: —</div>
+            </button>
+
+            <button type="button" class="score-diff-card daily-card" data-score-diff="daily">
+              <div class="sdc-header">
+                <span class="sdc-name daily">📅 DAILY</span>
+                <span class="sdc-active-tag hidden">ACTIVE</span>
+              </div>
+              <div id="best-score-daily" class="sdc-score">0</div>
+              <div id="best-wave-daily" class="sdc-wave">TODAY</div>
             </button>
           </div>
 
@@ -571,9 +607,9 @@
     </section>
   </div>
 
-  <script src="firebase-config.js?v=32"></script>
-  <script src="leaderboard.js?v=32"></script>
-  <script src="audio.js?v=32"></script>
-  <script src="game.js?v=32"></script>
+  <script src="firebase-config.js?v=33"></script>
+  <script src="leaderboard.js?v=33"></script>
+  <script src="audio.js?v=33"></script>
+  <script src="game.js?v=33"></script>
 </body>
 </html>

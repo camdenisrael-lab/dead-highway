@@ -35,6 +35,12 @@
   const hudDistanceEl = document.getElementById("hud-distance");
   const hudWeatherEl = document.getElementById("hud-weather");
   const sandboxPillEl = document.getElementById("sandbox-pill");
+  const dailyPillEl = document.getElementById("daily-pill");
+  const activePerksBarEl = document.getElementById("active-perks-bar");
+  const overlayPerk = document.getElementById("overlay-perk");
+  const perkChoicesGridEl = document.getElementById("perk-choices-grid");
+  const badgesPickerGridEl = document.getElementById("badges-picker-grid");
+  const badgesCountLabelEl = document.getElementById("badges-count-label");
   const hudScoreEl = document.getElementById("hud-score");
   const hudKillsEl = document.getElementById("hud-kills");
   const hudBestEl = document.getElementById("hud-best");
@@ -87,6 +93,7 @@
 
   // Buttons
   const btnStart = document.getElementById("btn-start");
+  const btnStartDaily = document.getElementById("btn-start-daily");
   const btnOpenSettingsStart = document.getElementById("btn-open-settings-start");
   const btnOpenSettingsPause = document.getElementById("btn-open-settings-pause");
   const btnSettingsBack = document.getElementById("btn-settings-back");
@@ -142,6 +149,10 @@
   const admDayNightBtn = document.getElementById("adm-daynight");
   const admSpawnBarrelsBtn = document.getElementById("adm-spawn-barrels");
   const admSpawnChoiceBtn = document.getElementById("adm-spawn-choice");
+  const admAirstrikeBtn = document.getElementById("adm-airstrike");
+  const admSpawnConvoyBtn = document.getElementById("adm-spawn-convoy");
+  const admSpawnSemiBtn = document.getElementById("adm-spawn-semi");
+  const admPerkDraftBtn = document.getElementById("adm-perk-draft");
   const admClearZombiesBtn = document.getElementById("adm-clear-zombies");
 
   const ADMIN_PASSCODE = "3445";
@@ -154,6 +165,62 @@
   const STORAGE_CONTROL_KEY = "dead_highway_control_mode_v1";
   const STORAGE_PLAYER_NAME_KEY = "dead_highway_player_name_v1";
   const STORAGE_UI_DENSITY_KEY = "dead_highway_ui_density_v1";
+  const STORAGE_BADGES_KEY = "dead_highway_badges_v1";
+  const STORAGE_DAILY_BEST_KEY = "dead_highway_daily_best_v1";
+
+  const PERK_DEFS = [
+    {
+      id: "cryo",
+      icon: "❄️",
+      title: "CRYO ROUNDS",
+      tag: "CROWD CONTROL",
+      desc: "Bullets chill zombies, slowing their movement speed by 28% for 2.4s.",
+    },
+    {
+      id: "cluster",
+      icon: "💥",
+      title: "CLUSTER ROCKETS",
+      tag: "ORDNANCE",
+      desc: "Every Rocket splits on impact into 3 mini-bomblets blasting nearby zombies.",
+    },
+    {
+      id: "ricochet",
+      icon: "⚡",
+      title: "RICOCHET SHOT",
+      tag: "CHAIN FIRE",
+      desc: "40% chance for bullets to bounce from a hit zombie into a nearby target.",
+    },
+    {
+      id: "kevlar",
+      icon: "🛡️",
+      title: "KEVLAR PLATING",
+      tag: "SURVIVABILITY",
+      desc: "Permanently increases Max HP by +45 and immediately restores +45 HP.",
+    },
+    {
+      id: "medic",
+      icon: "🩸",
+      title: "COMBAT MEDIC",
+      tag: "SUSTAIN",
+      desc: "Every 10 zombie kills automatically restores +6 Squad HP.",
+    },
+    {
+      id: "incendiary",
+      icon: "🔥",
+      title: "INCENDIARY ROUNDS",
+      tag: "BURN DPS",
+      desc: "Bullets ignite zombies, dealing +25% bonus fire damage over 2 seconds.",
+    },
+  ];
+
+  const BADGE_DEFS = [
+    { id: "boss_slayer", icon: "☠", name: "BOSS SLAYER", hint: "Slay 3 Bosses in 1 run" },
+    { id: "untouchable", icon: "🔥", name: "UNTOUCHABLE", hint: "Reach Wave 6 no-hit" },
+    { id: "demolitionist", icon: "🚀", name: "DEMOLITION", hint: "10 kills in 1 blast" },
+    { id: "blizzard", icon: "❄️", name: "BLIZZARD VET", hint: "Survive heavy snow" },
+    { id: "overdrive_ace", icon: "⚡", name: "STREAK ACE", hint: "Hit x4 Streak (45 kills)" },
+    { id: "air_marshal", icon: "✈️", name: "AIR MARSHAL", hint: "Call an A-10 Strike" },
+  ];
 
   // ==================== OPTION C GRAPHIC-NOVEL SPRITE ASSETS ====================
   const SPRITE_MANIFEST = {
@@ -249,6 +316,22 @@
         height: 64,
         eyes: [[0.375, 0.178], [0.485, 0.172]],
         eyeRad: 1.9,
+      };
+    }
+    if (type === "bloater") {
+      return {
+        key: "zombie_brute",
+        height: 76,
+        eyes: [[0.458, 0.164], [0.532, 0.164]],
+        eyeRad: 2.3,
+      };
+    }
+    if (type === "leaper") {
+      return {
+        key: "zombie_runner",
+        height: 62,
+        eyes: [[0.525, 0.172], [0.618, 0.175]],
+        eyeRad: 2.0,
       };
     }
     if (type === "runner") {
@@ -520,6 +603,30 @@
       shirt: "#27272a",
       accent: "#ef4444",
       baseSteer: 9,
+    },
+    bloater: {
+      name: "Volatile Bloater",
+      radius: 21,
+      hp: 115,
+      speed: 74,
+      damage: 24,
+      score: 110,
+      skin: "#b45309",
+      shirt: "#7c2d12",
+      accent: "#fb923c",
+      baseSteer: 12,
+    },
+    leaper: {
+      name: "Highway Leaper",
+      radius: 14,
+      hp: 46,
+      speed: 132,
+      damage: 20,
+      score: 75,
+      skin: "#7f1d1d",
+      shirt: "#27272a",
+      accent: "#fbbf24",
+      baseSteer: 26,
     },
     boss: {
       name: "HIGHWAY TITAN",
@@ -801,8 +908,35 @@
     return Math.max(min, Math.min(max, v));
   }
 
+  // Seeded PRNG (mulberry32) used during Daily Highway Challenge so everyone shares the exact same run!
+  let seededRngFn = null;
+
+  function hashSeedString(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function createSeededRng(seedStr) {
+    let a = hashSeedString(seedStr) || 123456789;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function gameRandom() {
+    return seededRngFn ? seededRngFn() : Math.random();
+  }
+
   function rand(min, max) {
-    return min + Math.random() * (max - min);
+    return min + gameRandom() * (max - min);
   }
 
   function randInt(min, max) {
@@ -910,10 +1044,139 @@
     } catch (_) {}
   }
 
+  function getTodayDayKey() {
+    if (window.getTodayDayKey) return window.getTodayDayKey();
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function loadDailyBest() {
+    const today = getTodayDayKey();
+    try {
+      const raw = localStorage.getItem(STORAGE_DAILY_BEST_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.dayKey === today) {
+          return { dayKey: today, score: Math.max(0, Math.floor(parsed.score || 0)), wave: Math.max(0, Math.floor(parsed.wave || 0)) };
+        }
+      }
+    } catch (_) {}
+    return { dayKey: today, score: 0, wave: 0 };
+  }
+
+  function saveDailyBest(scoreVal, waveVal) {
+    if (state.adminTainted || state.admin.sandboxMode || state.admin.godMode) return false;
+    const today = state.dailyDayKey || getTodayDayKey();
+    if (state.dailyBest.dayKey !== today) {
+      state.dailyBest = { dayKey: today, score: 0, wave: 0 };
+    }
+    const s = Math.max(0, Math.floor(Number(scoreVal) || 0));
+    const w = Math.max(1, Math.floor(Number(waveVal) || 1));
+    let changed = false;
+    if (s > state.dailyBest.score) {
+      state.dailyBest.score = s;
+      changed = true;
+    }
+    if (w > state.dailyBest.wave) {
+      state.dailyBest.wave = w;
+      changed = true;
+    }
+    if (!changed) return false;
+    try {
+      localStorage.setItem(STORAGE_DAILY_BEST_KEY, JSON.stringify(state.dailyBest));
+    } catch (_) {}
+    syncScoresModal();
+    if (state.playerName && state.dailyBest.score > 0) {
+      leaderboard.submitDailyScore(today, state.playerName, state.dailyBest.score, Math.max(1, state.dailyBest.wave), getEquippedBadgeIcon());
+    }
+    return true;
+  }
+
+  function loadBadgeState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_BADGES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const unlocked = Array.isArray(parsed.unlocked) ? parsed.unlocked.filter((id) => BADGE_DEFS.some((b) => b.id === id)) : [];
+        const equipped = typeof parsed.equipped === "string" && unlocked.includes(parsed.equipped) ? parsed.equipped : (unlocked[0] || "");
+        return { unlocked, equipped };
+      }
+    } catch (_) {}
+    return { unlocked: [], equipped: "" };
+  }
+
+  function saveBadgeState() {
+    try {
+      localStorage.setItem(STORAGE_BADGES_KEY, JSON.stringify(state.badges));
+    } catch (_) {}
+  }
+
+  function getEquippedBadgeIcon() {
+    if (!state || !state.badges || !state.badges.equipped) return "";
+    const def = BADGE_DEFS.find((b) => b.id === state.badges.equipped);
+    return def ? def.icon : "";
+  }
+
+  function unlockBadge(badgeId) {
+    if (state.adminTainted || state.admin.sandboxMode || state.admin.godMode) return;
+    const def = BADGE_DEFS.find((b) => b.id === badgeId);
+    if (!def || state.badges.unlocked.includes(badgeId)) return;
+    state.badges.unlocked.push(badgeId);
+    if (!state.badges.equipped) {
+      state.badges.equipped = badgeId;
+    }
+    saveBadgeState();
+    syncPlayerNameUI();
+    renderBadgesPicker();
+    sound.playBadgeUnlock();
+    showAlert(`🏅 BADGE UNLOCKED: ${def.icon} ${def.name}!`, false, 3.0);
+    if (state.playerName) {
+      leaderboard.updatePlayerIdentity(state.playerName, getEquippedBadgeIcon(), state.bestScores);
+    }
+  }
+
+  function equipBadge(badgeId) {
+    if (badgeId && !state.badges.unlocked.includes(badgeId)) return;
+    state.badges.equipped = state.badges.equipped === badgeId ? "" : badgeId;
+    saveBadgeState();
+    syncPlayerNameUI();
+    renderBadgesPicker();
+    if (state.playerName) {
+      leaderboard.updatePlayerIdentity(state.playerName, getEquippedBadgeIcon(), state.bestScores);
+    }
+  }
+
+  function renderBadgesPicker() {
+    if (!badgesPickerGridEl) return;
+    badgesPickerGridEl.innerHTML = "";
+    if (badgesCountLabelEl) {
+      badgesCountLabelEl.textContent = `${state.badges.unlocked.length} / ${BADGE_DEFS.length} UNLOCKED`;
+    }
+    BADGE_DEFS.forEach((b) => {
+      const unlocked = state.badges.unlocked.includes(b.id);
+      const equipped = state.badges.equipped === b.id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `badge-slot-btn${unlocked ? "" : " locked"}${equipped ? " equipped" : ""}`;
+      btn.title = unlocked ? `Equip ${b.name} (${b.hint})` : `Locked: ${b.hint}`;
+      btn.innerHTML = `<span class="badge-slot-icon">${unlocked ? b.icon : "🔒"}</span><span class="badge-slot-name">${b.name}</span><span class="badge-slot-hint">${b.hint}</span>`;
+      if (unlocked) {
+        btn.addEventListener("click", () => {
+          sound.unlock(true);
+          equipBadge(b.id);
+        });
+      }
+      badgesPickerGridEl.appendChild(btn);
+    });
+  }
+
   function persistBestScore(scoreVal, waveVal) {
     // NEVER save or overwrite high scores when Admin / Sandbox powers were used in this run!
     if (state.adminTainted || state.admin.sandboxMode || state.admin.godMode) {
       return false;
+    }
+    if (state.isDailyRun) {
+      saveDailyBest(scoreVal, waveVal);
     }
     const diffKey = state.difficulty || "normal";
     const rec = state.bestScores[diffKey];
@@ -937,7 +1200,7 @@
     syncStartBestBadge();
     syncScoresModal();
     if (state.playerName && rec.score > 0) {
-      leaderboard.submitScore(diffKey, state.playerName, rec.score, Math.max(1, rec.wave || 1));
+      leaderboard.submitScore(diffKey, state.playerName, rec.score, Math.max(1, rec.wave || 1), getEquippedBadgeIcon());
     }
     return true;
   }
@@ -960,14 +1223,15 @@
       localStorage.setItem(STORAGE_PLAYER_NAME_KEY, clean);
     } catch (_) {}
     syncPlayerNameUI();
-    leaderboard.updatePlayerName(clean, state.bestScores);
+    leaderboard.updatePlayerIdentity(clean, getEquippedBadgeIcon(), state.bestScores);
     return clean;
   }
 
   function syncPlayerNameUI() {
     const hasName = Boolean(state.playerName && state.playerName.length >= 2);
     if (startPlayerPillEl && startPlayerNameEl) {
-      startPlayerNameEl.textContent = hasName ? state.playerName : "SURVIVOR";
+      const badge = getEquippedBadgeIcon();
+      startPlayerNameEl.textContent = hasName ? (badge ? `${badge} ${state.playerName}` : state.playerName) : "SURVIVOR";
       startPlayerPillEl.classList.toggle("hidden", !hasName);
     }
     if (settingsNameInput && document.activeElement !== settingsNameInput) {
@@ -993,13 +1257,24 @@
     return false;
   }
 
+  let lbRequestSeq = 0;
   async function renderLeaderboardList() {
     if (!lbListEl) return;
-    const diffKey = state.difficulty || "normal";
-    if (lbDiffLabelEl) lbDiffLabelEl.textContent = DIFFICULTIES[diffKey].label;
-    lbListEl.innerHTML = `<div class="lb-empty">Loading ${DIFFICULTIES[diffKey].label} rankings...</div>`;
+    const reqId = ++lbRequestSeq;
+    const tab = state.leaderboardTab || state.difficulty || "normal";
+    const isDaily = tab === "daily";
+    const todayKey = getTodayDayKey();
+    const labelText = isDaily ? `DAILY (${todayKey})` : DIFFICULTIES[tab].label;
+    if (lbDiffLabelEl) lbDiffLabelEl.textContent = labelText;
+    lbListEl.innerHTML = `<div class="lb-empty">Loading ${labelText} rankings...</div>`;
 
-    const res = await leaderboard.fetchLeaderboard(diffKey);
+    const res = isDaily
+      ? await leaderboard.fetchDailyLeaderboard(todayKey)
+      : await leaderboard.fetchLeaderboard(tab);
+
+    // Ignore stale responses if the player switched tabs while loading
+    if (reqId !== lbRequestSeq) return;
+
     if (lbModeBadgeEl) {
       if (res.mode === "cloud") {
         lbModeBadgeEl.textContent = "🟢 LIVE CLOUD";
@@ -1014,7 +1289,9 @@
     if (!res.entries || res.entries.length === 0) {
       const empty = document.createElement("div");
       empty.className = "lb-empty";
-      empty.textContent = `No survivors ranked on ${DIFFICULTIES[diffKey].label} yet — finish a run to claim #1!`;
+      empty.textContent = isDaily
+        ? `No survivors ranked in today's Daily Challenge (${todayKey}) yet — tap 📅 DAILY to claim #1!`
+        : `No survivors ranked on ${labelText} yet — finish a run to claim #1!`;
       lbListEl.appendChild(empty);
       return;
     }
@@ -1031,7 +1308,13 @@
 
       const nameEl = document.createElement("span");
       nameEl.className = "lb-name";
-      nameEl.textContent = entry.name;
+      if (entry.badge) {
+        const bSpan = document.createElement("span");
+        bSpan.className = "lb-badge-icon";
+        bSpan.textContent = entry.badge;
+        nameEl.appendChild(bSpan);
+      }
+      nameEl.appendChild(document.createTextNode(entry.name));
       if (entry.isMe) {
         const you = document.createElement("span");
         you.className = "lb-you-tag";
@@ -1074,9 +1357,17 @@
       if (scoreEl) scoreEl.textContent = rec.score.toLocaleString();
       if (waveEl) waveEl.textContent = rec.wave > 0 ? `BEST WAVE: W${rec.wave}` : (rec.score > 0 ? "SAVED RECORD" : "NO RUNS YET");
     }
+    const dScoreEl = document.getElementById("best-score-daily");
+    const dWaveEl = document.getElementById("best-wave-daily");
+    if (dScoreEl) dScoreEl.textContent = (state.dailyBest ? state.dailyBest.score : 0).toLocaleString();
+    if (dWaveEl) {
+      const today = getTodayDayKey().slice(5);
+      dWaveEl.textContent = state.dailyBest && state.dailyBest.wave > 0 ? `W${state.dailyBest.wave} • ${today}` : `SEED ${today}`;
+    }
+    const activeTab = state.leaderboardTab || state.difficulty;
     scoreDiffCards.forEach((card) => {
       const k = card.getAttribute("data-score-diff");
-      const isAct = k === state.difficulty;
+      const isAct = k === activeTab;
       card.classList.toggle("active", isAct);
       const tag = card.querySelector(".sdc-active-tag");
       if (tag) tag.classList.toggle("hidden", !isAct);
@@ -1086,6 +1377,7 @@
   function openScoresModal(from) {
     sound.unlock(true);
     state.scoresReturnTo = from;
+    state.leaderboardTab = state.isDailyRun ? "daily" : state.difficulty;
     syncScoresModal();
     if (from === "start") {
       overlayStart.classList.add("hidden");
@@ -1149,9 +1441,18 @@
     settingsReturnTo: "pause", // 'pause' | 'start'
     scoresReturnTo: "start", // 'start' | 'pause'
     difficulty: loadDifficulty(),
+    leaderboardTab: loadDifficulty(),
     controlMode: loadControlMode(), // 'drag' (Relative Drag) | 'direct' (Direct Touch-Follow)
     uiDensity: loadUiDensity(), // 'auto' | 'compact' | 'comfortable'
     playerName: loadPlayerName(),
+    badges: loadBadgeState(),
+    dailyBest: loadDailyBest(),
+    isDailyRun: false,
+    dailyDayKey: "",
+    damageTakenCount: 0,
+    pendingPerkDraftTimer: 0,
+    hazardSpawnTimer: 16,
+    convoySpawnTimer: 20,
     time: 0,
     scrollOffset: 0,
     roadSpeed: 175,
@@ -1207,6 +1508,10 @@
     rockets: [],
     shockwaves: [],
     barrels: [],
+    roadHazards: [],
+    convoys: [],
+    airstrikes: [],
+    tracerLines: [],
     acidPuddles: [],
     bossWarnings: [],
     thrownWrecks: [],
@@ -1256,6 +1561,15 @@
       // Ordered list of active unique upgrade categories: oldest -> newest.
       // Taking damage WIPES the ENTIRE category at the top (end) of this list!
       upgradeOrder: [],
+      perks: {
+        cryo: 0,
+        cluster: 0,
+        ricochet: 0,
+        kevlar: 0,
+        medic: 0,
+        incendiary: 0,
+      },
+      medicKillCounter: 0,
     };
   }
 
@@ -1836,6 +2150,39 @@
       });
     }
 
+    if (admAirstrikeBtn) {
+      admAirstrikeBtn.addEventListener("click", () => {
+        if (!state.admin.unlocked || state.mode !== "playing") return;
+        markAdminTainted();
+        triggerAirstrike();
+      });
+    }
+
+    if (admSpawnConvoyBtn) {
+      admSpawnConvoyBtn.addEventListener("click", () => {
+        if (!state.admin.unlocked || state.mode !== "playing") return;
+        markAdminTainted();
+        spawnMilitaryConvoy();
+      });
+    }
+
+    if (admSpawnSemiBtn) {
+      admSpawnSemiBtn.addEventListener("click", () => {
+        if (!state.admin.unlocked || state.mode !== "playing") return;
+        markAdminTainted();
+        spawnJackknifedSemi();
+      });
+    }
+
+    if (admPerkDraftBtn) {
+      admPerkDraftBtn.addEventListener("click", () => {
+        if (!state.admin.unlocked || state.mode !== "playing") return;
+        markAdminTainted();
+        openPerkDraft();
+      });
+    }
+
+    renderBadgesPicker();
     admClearZombiesBtn.addEventListener("click", () => {
       if (!state.admin.unlocked || state.mode !== "playing") return;
       markAdminTainted();
@@ -1993,14 +2340,99 @@
     }
   }
 
+  // ==================== BOSS-KILL ROGUELIKE PERK DRAFT ====================
+  function syncPerksHud() {
+    if (!activePerksBarEl || !state.player) return;
+    const perks = state.player.perks || {};
+    activePerksBarEl.innerHTML = "";
+    let count = 0;
+    PERK_DEFS.forEach((def) => {
+      const stacks = perks[def.id] || 0;
+      if (stacks <= 0) return;
+      count++;
+      const pill = document.createElement("span");
+      pill.className = "perk-hud-pill";
+      pill.title = `${def.title}: ${def.desc}`;
+      pill.textContent = stacks > 1 ? `${def.icon} x${stacks}` : `${def.icon} ${def.title.split(" ")[0]}`;
+      activePerksBarEl.appendChild(pill);
+    });
+    activePerksBarEl.classList.toggle("hidden", count === 0);
+  }
+
+  function openPerkDraft() {
+    if (!overlayPerk || !perkChoicesGridEl || !state.player) return;
+    if (state.mode !== "playing") return;
+    state.mode = "perk";
+    input.fireHeld = false;
+    input.touchActive = false;
+    input.pointerActive = false;
+
+    const owned = state.player.perks || {};
+    const unowned = PERK_DEFS.filter((d) => !(owned[d.id] > 0));
+    const pool = unowned.length >= 2 ? unowned.slice() : PERK_DEFS.slice();
+    const picks = [];
+    for (let i = 0; i < 2 && pool.length > 0; i++) {
+      const idx = Math.floor(gameRandom() * pool.length);
+      picks.push(pool.splice(idx, 1)[0]);
+    }
+
+    perkChoicesGridEl.innerHTML = "";
+    picks.forEach((def) => {
+      const stacks = owned[def.id] || 0;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "perk-card-btn";
+      btn.innerHTML =
+        `<span class="perk-card-icon">${def.icon}</span>` +
+        `<span class="perk-card-tag">${stacks > 0 ? `STACK LV.${stacks + 1}` : def.tag}</span>` +
+        `<span class="perk-card-title">${def.title}</span>` +
+        `<span class="perk-card-desc">${def.desc}</span>`;
+      btn.addEventListener("click", () => selectPerk(def.id));
+      perkChoicesGridEl.appendChild(btn);
+    });
+
+    overlayPerk.classList.remove("hidden");
+  }
+
+  function selectPerk(perkId) {
+    const p = state.player;
+    const def = PERK_DEFS.find((d) => d.id === perkId);
+    if (!p || !def) return;
+    sound.unlock(true);
+    p.perks[perkId] = (p.perks[perkId] || 0) + 1;
+
+    if (perkId === "kevlar") {
+      p.maxHp += 45;
+      p.hp = Math.min(p.maxHp, p.hp + 45);
+    }
+
+    sound.playPerkSelect();
+    if (overlayPerk) overlayPerk.classList.add("hidden");
+    state.mode = "playing";
+    spawnFloatingText(p.x, p.y - 44, `${def.icon} ${def.title}!`, "#fde047", 20);
+    showAlert(`⚡ PERK EQUIPPED: ${def.icon} ${def.title}!`, false, 2.3);
+    syncPerksHud();
+    syncHud();
+  }
+
   // ==================== START / PAUSE / MAIN MENU / GAME OVER ====================
-  function startNewRun(asSandbox) {
+  function startNewRun(asSandbox, asDaily) {
     if (!ensurePlayerNamePrompt()) return;
     sound.unlock(true);
     sound.setBossMode(false);
     sound.startMusic();
 
     const isSandbox = Boolean(asSandbox && state.admin.unlocked);
+    const isDaily = Boolean(asDaily && !isSandbox);
+    state.isDailyRun = isDaily;
+    state.dailyDayKey = isDaily ? getTodayDayKey() : "";
+    if (isDaily) {
+      setDifficulty("normal");
+      seededRngFn = createSeededRng(`DEAD_HIGHWAY_DAILY_${state.dailyDayKey}`);
+    } else {
+      seededRngFn = null;
+    }
+
     state.admin.sandboxMode = isSandbox;
     state.admin.godMode = isSandbox;
     state.admin.freezeSpawns = false;
@@ -2014,12 +2446,14 @@
     state.distanceMiles = 0;
     state.wave = 1;
     state.score = 0;
-    state.runStartBest = getCurrentBestScore();
+    state.runStartBest = isDaily ? (state.dailyBest ? state.dailyBest.score : 0) : getCurrentBestScore();
     state.announcedNewBest = false;
     state.kills = 0;
     state.bossesSlain = 0;
     state.peakSquad = 1;
     state.upgradesLost = 0;
+    state.damageTakenCount = 0;
+    state.pendingPerkDraftTimer = 0;
     state.lastCause = "";
     state.shakeTime = 0;
     state.shakeMag = 0;
@@ -2028,6 +2462,8 @@
     state.zombieSpawnTimer = 0.7;
     state.upgradeSpawnTimer = 3.8;
     state.barrelSpawnTimer = 5.5;
+    state.hazardSpawnTimer = 15;
+    state.convoySpawnTimer = 18;
     state.upgradeEventCount = 0;
     state.zombieGroanTimer = 2.6;
     state.gantryTimer = 7.5;
@@ -2053,6 +2489,10 @@
     state.rockets = [];
     state.shockwaves = [];
     state.barrels = [];
+    state.roadHazards = [];
+    state.convoys = [];
+    state.airstrikes = [];
+    state.tracerLines = [];
     state.acidPuddles = [];
     state.bossWarnings = [];
     state.thrownWrecks = [];
@@ -2066,6 +2506,7 @@
 
     overlayStart.classList.add("hidden");
     overlayPause.classList.add("hidden");
+    if (overlayPerk) overlayPerk.classList.add("hidden");
     pauseSettingsView.classList.add("hidden");
     pauseMainView.classList.remove("hidden");
     overlayGameOver.classList.add("hidden");
@@ -2073,15 +2514,24 @@
     stackBarEl.classList.remove("hidden");
     rocketWidgetEl.classList.remove("hidden");
     bossHudEl.classList.add("hidden");
+    if (dailyPillEl) {
+      dailyPillEl.textContent = `📅 DAILY CHALLENGE • ${state.dailyDayKey}`;
+      dailyPillEl.classList.toggle("hidden", !isDaily);
+    }
 
-    hudDiffEl.textContent = getDiff().label;
+    hudDiffEl.textContent = isDaily ? "DAILY" : getDiff().label;
     showAlert(
-      isSandbox ? "🧪 ADMIN SANDBOX — HIGH SCORE SAVING DISABLED" : "WAVE 1 — HOLD THE HIGHWAY!",
+      isSandbox
+        ? "🧪 ADMIN SANDBOX — HIGH SCORE SAVING DISABLED"
+        : isDaily
+        ? `📅 DAILY CHALLENGE (${state.dailyDayKey}) — SAME SEED FOR ALL!`
+        : "WAVE 1 — HOLD THE HIGHWAY!",
       false,
-      2.4
+      2.6
     );
     syncAdminInputsFromPlayer();
     syncAdminUI();
+    syncPerksHud();
     syncHud();
     syncUpgradeStackUI();
   }
@@ -2099,12 +2549,17 @@
     state.admin.godMode = false;
     state.admin.freezeSpawns = false;
     state.adminTainted = false;
+    state.isDailyRun = false;
+    seededRngFn = null;
     input.left = input.right = input.up = input.down = false;
     input.pointerActive = false;
     input.touchActive = false;
     input.fireHeld = false;
 
     overlayPause.classList.add("hidden");
+    if (overlayPerk) overlayPerk.classList.add("hidden");
+    if (dailyPillEl) dailyPillEl.classList.add("hidden");
+    if (activePerksBarEl) activePerksBarEl.classList.add("hidden");
     pauseSettingsView.classList.add("hidden");
     pauseMainView.classList.remove("hidden");
     overlayGameOver.classList.add("hidden");
@@ -2331,6 +2786,12 @@
       return;
     }
 
+    if (u.kind === "airstrike") {
+      triggerAirstrike();
+      syncHud();
+      return;
+    }
+
     if (u.kind === "weapon") {
       if (p.weaponTier < WEAPONS.length - 1) {
         p.weaponTier += 1;
@@ -2392,6 +2853,7 @@
       : Math.max(5, Math.round(rawAmount * getDiff().playerDmgTaken));
 
     p.hp = Math.max(0, p.hp - amount);
+    state.damageTakenCount += 1;
     p.killStreak = 0;
     p.overdriveCharge = Math.max(0, p.overdriveCharge * 0.5);
 
@@ -2468,7 +2930,58 @@
     }
   }
 
-  // ==================== COMBAT HELPERS: STREAK, OVERDRIVE & RIOT SHIELD ====================
+  // ==================== COMBAT HELPERS: STREAK, OVERDRIVE, PERKS, BADGES & BLOATER ====================
+  function detonateBloater(z) {
+    if (z.bloaterPopped) return;
+    z.bloaterPopped = true;
+    const blastR = 128;
+    const blastDmg = Math.round(Math.max(125 + state.wave * 36, getBaseSquadDpsEstimate() * 0.75));
+    sound.playBloaterBurst();
+    addShake(11, 0.28);
+    state.shockwaves.push({
+      x: z.x,
+      y: z.y,
+      radius: 12,
+      maxRadius: blastR,
+      life: 0.32,
+      maxLife: 0.32,
+    });
+    spawnDecal(z.x, z.y, "#7c2d12", 36);
+    spawnBurst(z.x, z.y, "#fb923c", 24, 260);
+    spawnBurst(z.x, z.y, "#fde047", 14, 190);
+    spawnFloatingText(z.x, z.y - 16, "☣ BIO-BLAST!", "#fb923c", 18);
+
+    // Chain-detonate nearby fuel barrels
+    for (const br of state.barrels) {
+      if (br.exploded) continue;
+      if (Math.hypot(br.x - z.x, br.y - z.y) <= blastR + br.radius) {
+        br.hp = 0;
+        explodeBarrel(br);
+      }
+    }
+
+    // Blast nearby zombies & Bosses (chain-pops neighboring Bloaters!)
+    for (let idx = state.zombies.length - 1; idx >= 0; idx--) {
+      const other = state.zombies[idx];
+      if (!other || other === z || other.hp <= 0) continue;
+      const dist = Math.hypot(other.x - z.x, other.y - z.y);
+      if (dist <= blastR + other.radius) {
+        const falloff = 1 - 0.3 * clamp(dist / (blastR + other.radius), 0, 1);
+        const killed = applyDamageToZombie(other, Math.round(blastDmg * falloff), true, other.x, other.y - 6);
+        if (killed) {
+          const curIdx = state.zombies.indexOf(other);
+          if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+        }
+      }
+    }
+
+    // Punish player if Bloater explodes right next to the squad!
+    const p = state.player;
+    if (p && Math.hypot(p.x - z.x, p.y - z.y) <= 84 + p.coreRadius) {
+      damagePlayer(22, "Caught in a Volatile Bloater explosion!", false);
+    }
+  }
+
   function registerKill(z) {
     const p = state.player;
     state.kills += 1;
@@ -2476,6 +2989,25 @@
     const mult = getStreakMultiplier();
     const pts = Math.round(z.score * mult);
     state.score += pts;
+
+    // Achievement: Overdrive Ace (hit x4 streak = 45 no-hit kills)
+    if (p.killStreak >= 45) {
+      unlockBadge("overdrive_ace");
+    }
+
+    // Combat Medic Boss Perk: restore +6 HP per stack every 10 kills
+    if (p.perks && p.perks.medic > 0) {
+      p.medicKillCounter = (p.medicKillCounter || 0) + 1;
+      if (p.medicKillCounter >= 10) {
+        p.medicKillCounter = 0;
+        const healAmt = 6 * p.perks.medic;
+        if (p.hp < p.maxHp) {
+          const gained = Math.min(p.maxHp - p.hp, healAmt);
+          p.hp = Math.min(p.maxHp, p.hp + healAmt);
+          spawnFloatingText(p.x, p.y - 36, `🩸 +${Math.round(gained)} HP`, "#4ade80", 15);
+        }
+      }
+    }
 
     // Charge Overdrive on kills (if not already active)
     if (p.overdriveTimer <= 0) {
@@ -2493,21 +3025,27 @@
     sound.playZombieKill(z.isBoss);
     if (z.isBoss) {
       state.bossesSlain += 1;
+      if (state.bossesSlain >= 3) {
+        unlockBadge("boss_slayer");
+      }
       sound.setBossMode(false);
       addShake(18, 0.48);
       spawnBurst(z.x, z.y, "#ef4444", 36, 260);
       spawnBurst(z.x, z.y, "#a3e635", 26, 220);
       spawnDecal(z.x, z.y, "#7f1d1d", z.radius * 1.05);
       spawnFloatingText(z.x, z.y - 18, `BOSS SLAIN! +${pts}`, "#fde047", 22);
-      showAlert(`☠ ${z.bossTitle} DEFEATED! CLAIM YOUR REWARD!`, false, 2.8);
+      showAlert(`☠ ${z.bossTitle} DEFEATED! CHOOSE A BOSS PERK!`, false, 2.8);
       const bossLane = clamp(
         Math.floor((z.x - view.roadLeft) / view.laneWidth),
         0,
         view.laneCount - 1
       );
       spawnSingleUpgrade(bossLane, false, "weapon", Math.min(z.y, view.height * 0.45), false);
+      state.pendingPerkDraftTimer = 0.72;
+    } else if (z.type === "bloater") {
+      detonateBloater(z);
     } else {
-      const burstCol = z.type === "spitter" ? "#22c55e" : z.type === "hazmat" ? "#a3e635" : z.type === "riot" ? "#38bdf8" : "#4d7c0f";
+      const burstCol = z.type === "spitter" ? "#22c55e" : z.type === "hazmat" ? "#a3e635" : z.type === "riot" ? "#38bdf8" : z.type === "leaper" ? "#fbbf24" : "#4d7c0f";
       spawnBurst(z.x, z.y, burstCol, 12, 165);
       spawnDecal(z.x, z.y, z.type === "spitter" || z.type === "hazmat" ? "#65a30d" : "#365314", z.radius * 0.9);
     }
@@ -2544,6 +3082,15 @@
 
     z.hp -= rawDamage;
     z.hitFlash = 0.09;
+    // Apply Boss Perk elemental statuses (Cryo slow & Incendiary burn)
+    const perks = state.player && state.player.perks;
+    if (perks && perks.cryo > 0) {
+      z.cryoTimer = Math.max(z.cryoTimer || 0, 2.4);
+    }
+    if (perks && perks.incendiary > 0) {
+      z.burnTimer = Math.max(z.burnTimer || 0, 2.0);
+      z.burnDps = Math.max(z.burnDps || 0, Math.max(4, Math.round(rawDamage * 0.14 * perks.incendiary)));
+    }
     sound.playZombieDamage(z.isBoss);
     spawnDamageNumber(
       hitX,
@@ -2621,6 +3168,17 @@
       shieldDents: [],
       spitTimer: typeKey === "spitter" ? rand(1.6, 2.8) : 0,
       spitAnimTimer: 0,
+      leapTimer: typeKey === "leaper" ? rand(1.4, 2.5) : 0,
+      leapWindupTimer: 0,
+      leapAirTimer: 0,
+      leapStartX: 0,
+      leapStartY: 0,
+      leapTargetX: 0,
+      leapTargetY: 0,
+      cryoTimer: 0,
+      burnTimer: 0,
+      burnTickTimer: 0,
+      burnDps: 0,
       stepDustTimer: rand(0.15, 0.45),
       speed: def.speed * waveScaleSpeed * diff.zombieSpeed * (isElite ? 1.18 : 1.0) * rand(0.93, 1.07),
       damage: Math.round(def.damage * (isElite ? 1.3 : 1.0)),
@@ -2702,31 +3260,104 @@
     const count = Math.max(1, Math.round(rawCount * diff.spawnRate));
     const preferredLane = randInt(0, view.laneCount - 1);
 
-    // Richer mix of Brutes, Riot-Shields, and Acid Spitters in mid/late waves
-    const bruteProb = w >= 3 ? Math.min(0.22, 0.06 + (w - 2) * 0.025) : 0;
-    const riotProb = w >= 2 ? Math.min(0.2, 0.09 + (w - 2) * 0.018) : 0;
-    const spitterProb = w >= 2 ? Math.min(0.18, 0.1 + (w - 2) * 0.014) : 0;
-    const hazmatProb = w >= 2 ? 0.12 : 0;
-    const runnerProb = w >= 4 ? 0.22 : 0.18;
+    // Richer mix of Brutes, Riot-Shields, Spitters, Volatile Bloaters, and Highway Leapers
+    const bruteProb = w >= 3 ? Math.min(0.18, 0.05 + (w - 2) * 0.022) : 0;
+    const bloaterProb = w >= 3 ? Math.min(0.13, 0.06 + (w - 3) * 0.015) : 0;
+    const leaperProb = w >= 2 ? Math.min(0.14, 0.07 + (w - 2) * 0.015) : 0;
+    const riotProb = w >= 2 ? Math.min(0.17, 0.08 + (w - 2) * 0.015) : 0;
+    const spitterProb = w >= 2 ? Math.min(0.15, 0.08 + (w - 2) * 0.012) : 0;
+    const hazmatProb = w >= 2 ? 0.09 : 0;
+    const runnerProb = w >= 4 ? 0.16 : 0.14;
 
     for (let i = 0; i < count; i++) {
       let type = "shambler";
-      const roll = Math.random();
-      if (roll < bruteProb) {
+      const roll = gameRandom();
+      let acc = bruteProb;
+      if (roll < acc) {
         type = "brute";
-      } else if (roll < bruteProb + riotProb) {
+      } else if (roll < (acc += bloaterProb)) {
+        type = "bloater";
+      } else if (roll < (acc += leaperProb)) {
+        type = "leaper";
+      } else if (roll < (acc += riotProb)) {
         type = "riot";
-      } else if (roll < bruteProb + riotProb + spitterProb) {
+      } else if (roll < (acc += spitterProb)) {
         type = "spitter";
-      } else if (roll < bruteProb + riotProb + spitterProb + hazmatProb) {
+      } else if (roll < (acc += hazmatProb)) {
         type = "hazmat";
-      } else if (roll < bruteProb + riotProb + spitterProb + hazmatProb + runnerProb) {
+      } else if (roll < (acc += runnerProb)) {
         type = "runner";
       }
 
-      const lane = Math.random() < 0.48 ? preferredLane : randInt(0, view.laneCount - 1);
+      const lane = gameRandom() < 0.48 ? preferredLane : randInt(0, view.laneCount - 1);
       spawnZombie(type, lane, i * rand(18, 40));
     }
+  }
+
+  // ==================== ROAD HAZARDS, MILITARY CONVOY & A-10 AIRSTRIKE ====================
+  function spawnJackknifedSemi() {
+    // Blocks either left 2 lanes or right 2 lanes for dramatic highway lane-weaving!
+    const isLeft = gameRandom() < 0.5;
+    const blockW = Math.min(view.roadWidth * 0.48, view.laneWidth * 1.92);
+    const x = isLeft
+      ? view.roadLeft + blockW * 0.5 + 4
+      : view.roadRight - blockW * 0.5 - 4;
+    state.roadHazards.push({
+      x,
+      y: -145,
+      w: blockW,
+      h: 132,
+      isLeft,
+      speed: 86 + Math.min(24, (state.wave - 1) * 2.8),
+      smokeTimer: 0,
+    });
+    sound.playBossWarning();
+    showAlert(isLeft ? "🚛 JACKKNIFED SEMI LEFT — MERGE RIGHT!" : "🚛 JACKKNIFED SEMI RIGHT — MERGE LEFT!", true, 2.3);
+  }
+
+  function spawnMilitaryConvoy() {
+    const lane = randInt(0, view.laneCount - 1);
+    const baseDps = Math.max(55, getBaseSquadDpsEstimate());
+    const hp = Math.max(120, Math.round((baseDps * 2.1 * getDiff().blockadeHp) / 10) * 10);
+    state.convoys.push({
+      lane,
+      x: laneCenter(lane),
+      y: -110,
+      w: Math.min(view.laneWidth * 0.78, 66),
+      h: 98,
+      hp,
+      maxHp: hp,
+      speed: 74 + Math.min(20, (state.wave - 1) * 2.2),
+      hitFlash: 0,
+    });
+    showAlert("🚚 MILITARY SUPPLY CONVOY — BLAST IT OPEN FOR LOOT!", false, 2.5);
+  }
+
+  function triggerAirstrike() {
+    sound.playAirstrikeFlyover();
+    unlockBadge("air_marshal");
+    addShake(12, 0.5);
+    showAlert("✈️ A-10 WARTHOG AIRSTRIKE INBOUND — CLEAR THE HIGHWAY!", false, 2.6);
+
+    // Build 14 staggered carpet-bomb impact nodes sweeping across all 4 lanes from South to North
+    const drops = [];
+    for (let i = 0; i < 14; i++) {
+      const frac = i / 13;
+      const lane = i % view.laneCount;
+      drops.push({
+        x: laneCenter(lane) + rand(-view.laneWidth * 0.18, view.laneWidth * 0.18),
+        y: view.height * 0.78 - frac * (view.height * 0.72),
+        delay: 0.25 + frac * 0.85,
+        detonated: false,
+      });
+    }
+    state.airstrikes.push({
+      y: view.height + 140,
+      speed: view.height * 1.45,
+      life: 1.5,
+      maxLife: 1.5,
+      drops,
+    });
   }
 
   function spawnFuelBarrel(forcePair) {
@@ -2874,9 +3505,21 @@
     let kind = forceKind;
 
     if (!kind) {
+      // Rare A-10 Air-Support Strike radio drop (~5.5% on Wave 2+)
+      if (allowRocket !== false && state.wave >= 2 && gameRandom() < 0.055) {
+        return {
+          kind: "airstrike",
+          label: "RARE: ✈️ AIRSTRIKE",
+          shortIcon: "📡",
+          amount: 1,
+          color: "#38bdf8",
+          isRare: true,
+        };
+      }
+
       // Rare Rocket Launcher ordnance drop (~10% open, ~13% blockaded; strictly 1 per drop)
       const rocketChance = isBlockaded ? 0.13 : 0.09;
-      if (allowRocket !== false && Math.random() < rocketChance) {
+      if (allowRocket !== false && gameRandom() < rocketChance) {
         return {
           kind: "rocket",
           label: "RARE: +1 ROCKET",
@@ -3160,7 +3803,22 @@
       }
     }
 
+    // 1c. Damage Military Supply Convoys inside rocket blast radius
+    for (let cIdx = state.convoys.length - 1; cIdx >= 0; cIdx--) {
+      const cv = state.convoys[cIdx];
+      if (Math.hypot(cv.x - r.x, cv.y - r.y) <= r.blastRadius + cv.w * 0.6) {
+        cv.hp -= r.damage;
+        cv.hitFlash = 0.14;
+        spawnDamageNumber(cv.x, cv.y - 10, r.damage, "#fde047", true);
+        if (cv.hp <= 0) {
+          destroyMilitaryConvoy(cv);
+          state.convoys.splice(cIdx, 1);
+        }
+      }
+    }
+
     // 2. Blast all zombies & bosses inside explosion radius
+    let blastKills = 0;
     for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
       const z = state.zombies[zIdx];
       const dx = z.x - r.x;
@@ -3176,10 +3834,62 @@
           : Math.round(rawDealt);
         const killed = applyDamageToZombie(z, dealt, true, z.x, z.y - z.radius * 0.4);
         if (killed) {
-          state.zombies.splice(zIdx, 1);
+          blastKills++;
+          const curIdx = state.zombies.indexOf(z);
+          if (curIdx !== -1) state.zombies.splice(curIdx, 1);
         }
       }
     }
+
+    // Cluster Rockets Boss Perk: split into 3 secondary mini-bomblet explosions!
+    const clusterStacks = state.player && state.player.perks ? state.player.perks.cluster : 0;
+    if (clusterStacks > 0 && !r.isClusterSub) {
+      const subDmg = Math.round(r.damage * (0.48 + 0.12 * (clusterStacks - 1)));
+      const subRad = 92;
+      for (let k = 0; k < 3; k++) {
+        const ang = -Math.PI / 2 + (k - 1) * 2.1;
+        const sx = clamp(r.x + Math.cos(ang) * 76, view.roadLeft + 24, view.roadRight - 24);
+        const sy = clamp(r.y + Math.sin(ang) * 68, 24, view.height - 40);
+        state.shockwaves.push({ x: sx, y: sy, radius: 8, maxRadius: subRad, life: 0.26, maxLife: 0.26 });
+        spawnBurst(sx, sy, "#f97316", 14, 190);
+        for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
+          const z = state.zombies[zIdx];
+          if (Math.hypot(z.x - sx, z.y - sy) <= subRad + z.radius) {
+            const killed = applyDamageToZombie(z, subDmg, true, z.x, z.y - 6);
+            if (killed) {
+              blastKills++;
+              const curIdx = state.zombies.indexOf(z);
+              if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+            }
+          }
+        }
+      }
+    }
+
+    if (blastKills >= 10) {
+      unlockBadge("demolitionist");
+    }
+  }
+
+  function destroyMilitaryConvoy(cv) {
+    sound.playRocketExplosion();
+    addShake(11, 0.3);
+    spawnBurst(cv.x, cv.y, "#fde047", 28, 250);
+    spawnBurst(cv.x, cv.y, "#4ade80", 18, 190);
+    spawnFloatingText(cv.x, cv.y - 20, "🚚 CONVOY LOOT SHOWER!", "#fde047", 20);
+    showAlert("🚚 CONVOY BREACHED — CLAIM THE SUPPLY SHOWER!", false, 2.3);
+    state.score += 350;
+
+    // Shower 3 unlocked crates across adjacent lanes (including a guaranteed Rocket or Medkit!)
+    const laneCenterIdx = clamp(Math.floor((cv.x - view.roadLeft) / view.laneWidth), 0, view.laneCount - 1);
+    const lanes = [
+      clamp(laneCenterIdx - 1, 0, view.laneCount - 1),
+      laneCenterIdx,
+      clamp(laneCenterIdx + 1, 0, view.laneCount - 1),
+    ];
+    spawnSingleUpgrade(lanes[0], false, "soldier", Math.max(40, cv.y - 24), false);
+    spawnSingleUpgrade(lanes[1], false, "rocket", Math.max(40, cv.y), true);
+    spawnSingleUpgrade(lanes[2], false, state.player.hp < state.player.maxHp * 0.7 ? "medkit" : "damage", Math.max(40, cv.y - 16), false);
   }
 
   // ==================== PARTICLES, DAMAGE NUMBERS & FX ====================
@@ -3506,6 +4216,144 @@
         spawnFuelBarrel(false);
         state.barrelSpawnTimer = rand(6.2, 9.8);
       }
+
+      // Jackknifed 18-Wheeler Bottleneck Hazard (Wave 3+)
+      if (state.wave >= 3) {
+        state.hazardSpawnTimer -= dt;
+        if (state.hazardSpawnTimer <= 0 && state.roadHazards.length === 0) {
+          spawnJackknifedSemi();
+          state.hazardSpawnTimer = rand(18, 28);
+        }
+      }
+
+      // Armored Military Supply Convoy Truck (Wave 2+)
+      if (state.wave >= 2) {
+        state.convoySpawnTimer -= dt;
+        if (state.convoySpawnTimer <= 0 && state.convoys.length === 0) {
+          spawnMilitaryConvoy();
+          state.convoySpawnTimer = rand(22, 34);
+        }
+      }
+    }
+
+    // Delayed Boss-Kill Perk Draft popup (gives 0.7s to enjoy the Boss death burst!)
+    if (state.pendingPerkDraftTimer > 0) {
+      state.pendingPerkDraftTimer -= dt;
+      if (state.pendingPerkDraftTimer <= 0 && state.mode === "playing") {
+        openPerkDraft();
+        return;
+      }
+    }
+
+    // Achievement Checks: Untouchable (Wave 6+ no-hit) & Blizzard Veteran (snow >= 60%)
+    if (state.wave >= 6 && state.damageTakenCount === 0) {
+      unlockBadge("untouchable");
+    }
+    if (state.weather.snowAccumulation >= 0.6) {
+      unlockBadge("blizzard");
+    }
+
+    // Update Ricochet tracer lines
+    for (let i = state.tracerLines.length - 1; i >= 0; i--) {
+      state.tracerLines[i].life -= dt;
+      if (state.tracerLines[i].life <= 0) state.tracerLines.splice(i, 1);
+    }
+
+    // Update A-10 Air-Support Strikes (jet flyover + staggered 4-lane napalm carpet bombs!)
+    for (let i = state.airstrikes.length - 1; i >= 0; i--) {
+      const as = state.airstrikes[i];
+      as.life -= dt;
+      as.y -= as.speed * dt;
+      for (const drop of as.drops) {
+        if (!drop.detonated) {
+          drop.delay -= dt;
+          if (drop.delay <= 0) {
+            drop.detonated = true;
+            sound.playRocketExplosion();
+            addShake(10, 0.22);
+            const blastR = 112;
+            const strikeDmg = Math.round(Math.max(240 + state.wave * 60, getBaseSquadDpsEstimate() * 1.45));
+            state.shockwaves.push({ x: drop.x, y: drop.y, radius: 10, maxRadius: blastR, life: 0.3, maxLife: 0.3 });
+            spawnDecal(drop.x, drop.y, "#141110", 28);
+            spawnBurst(drop.x, drop.y, "#f97316", 16, 230);
+            spawnBurst(drop.x, drop.y, "#fde047", 10, 170);
+
+            // Breach blockades inside napalm drop
+            for (const u of state.upgrades) {
+              if (!u.blockade || u.blockade.hp <= 0) continue;
+              if (Math.hypot(u.x - drop.x, (u.y + 30) - drop.y) <= blastR + u.blockade.width * 0.4) {
+                u.blockade = null;
+                sound.playBlockadeBreak();
+                spawnBlockadeShatter(u.x, u.y + 30, 80);
+              }
+            }
+            // Damage Convoys inside napalm drop
+            for (let cIdx = state.convoys.length - 1; cIdx >= 0; cIdx--) {
+              const cv = state.convoys[cIdx];
+              if (Math.hypot(cv.x - drop.x, cv.y - drop.y) <= blastR + cv.w * 0.5) {
+                cv.hp -= strikeDmg;
+                if (cv.hp <= 0) {
+                  destroyMilitaryConvoy(cv);
+                  state.convoys.splice(cIdx, 1);
+                }
+              }
+            }
+            // Shred zombies & chunk Bosses inside napalm drop
+            for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
+              const z = state.zombies[zIdx];
+              if (Math.hypot(z.x - drop.x, z.y - drop.y) <= blastR + z.radius) {
+                const dmg = z.isBoss ? Math.round(Math.max(strikeDmg * 0.45, z.maxHp * 0.045)) : strikeDmg;
+                const killed = applyDamageToZombie(z, dmg, true, z.x, z.y - 6);
+                if (killed) {
+                  const curIdx = state.zombies.indexOf(z);
+                  if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+                }
+              }
+            }
+          }
+        }
+      }
+      if (as.life <= 0) state.airstrikes.splice(i, 1);
+    }
+
+    // Update Jackknifed 18-Wheeler Road Hazards
+    for (let i = state.roadHazards.length - 1; i >= 0; i--) {
+      const hz = state.roadHazards[i];
+      hz.y += hz.speed * dt;
+      hz.smokeTimer -= dt;
+      if (hz.smokeTimer <= 0 && hz.y > -60 && hz.y < view.height) {
+        hz.smokeTimer = 0.08;
+        state.particles.push({
+          x: hz.x + rand(-hz.w * 0.35, hz.w * 0.35),
+          y: hz.y + rand(-hz.h * 0.3, hz.h * 0.3),
+          vx: rand(-22, 22),
+          vy: rand(-45, -12),
+          size: rand(6, 12),
+          color: Math.random() < 0.45 ? "#f97316" : "rgba(60, 58, 55, 0.72)",
+          life: rand(0.28, 0.55),
+          maxLife: 0.55,
+          gravity: 0,
+        });
+      }
+      const nearX = clamp(p.x, hz.x - hz.w / 2, hz.x + hz.w / 2);
+      const nearY = clamp(p.y, hz.y - hz.h / 2, hz.y + hz.h / 2);
+      if (Math.hypot(p.x - nearX, p.y - nearY) <= p.coreRadius + 2) {
+        damagePlayer(30, "Slammed into a burning jackknifed semi-truck!", false);
+      }
+      if (hz.y > view.height + 160) state.roadHazards.splice(i, 1);
+    }
+
+    // Update Armored Military Supply Convoys
+    for (let i = state.convoys.length - 1; i >= 0; i--) {
+      const cv = state.convoys[i];
+      cv.y += cv.speed * dt;
+      if (cv.hitFlash > 0) cv.hitFlash -= dt;
+      const nearX = clamp(p.x, cv.x - cv.w / 2, cv.x + cv.w / 2);
+      const nearY = clamp(p.y, cv.y - cv.h / 2, cv.y + cv.h / 2);
+      if (Math.hypot(p.x - nearX, p.y - nearY) <= p.coreRadius) {
+        damagePlayer(20, "Clipped by an armored supply convoy truck.", false);
+      }
+      if (cv.y > view.height + 130) state.convoys.splice(i, 1);
     }
 
     // Update bullets & hit checks (with per-hit damage numbers & hit audio!)
@@ -3586,7 +4434,53 @@
         continue;
       }
 
-      // 2. Check collision with zombies (including Bosses, Spitters, Riot-Shields)
+      // 1c. Check collision with Jackknifed Semi-Trucks (blocks bullets with steel sparks!)
+      for (let hIdx = 0; hIdx < state.roadHazards.length; hIdx++) {
+        const hz = state.roadHazards[hIdx];
+        if (
+          b.x >= hz.x - hz.w / 2 &&
+          b.x <= hz.x + hz.w / 2 &&
+          b.y >= hz.y - hz.h / 2 &&
+          b.y <= hz.y + hz.h / 2
+        ) {
+          spawnBurst(b.x, b.y, "#fde047", 3, 120);
+          consumed = true;
+          break;
+        }
+      }
+      if (consumed) {
+        state.bullets.splice(i, 1);
+        continue;
+      }
+
+      // 1d. Check collision with Armored Military Supply Convoys (shoot open for loot shower!)
+      for (let cIdx = state.convoys.length - 1; cIdx >= 0; cIdx--) {
+        const cv = state.convoys[cIdx];
+        if (
+          b.x >= cv.x - cv.w / 2 - 4 &&
+          b.x <= cv.x + cv.w / 2 + 4 &&
+          b.y >= cv.y - cv.h / 2 - 4 &&
+          b.y <= cv.y + cv.h / 2 + 4
+        ) {
+          cv.hp -= b.damage;
+          cv.hitFlash = 0.09;
+          sound.playBlockadeHit();
+          spawnDamageNumber(b.x, b.y - 6, b.damage, "#fde047", b.damage >= 35);
+          spawnBurst(b.x, b.y, "#fbbf24", 3, 115);
+          if (cv.hp <= 0) {
+            destroyMilitaryConvoy(cv);
+            state.convoys.splice(cIdx, 1);
+          }
+          consumed = true;
+          break;
+        }
+      }
+      if (consumed) {
+        state.bullets.splice(i, 1);
+        continue;
+      }
+
+      // 2. Check collision with zombies (including Bosses, Spitters, Riot-Shields, Bloaters, Leapers)
       for (let zIdx = state.zombies.length - 1; zIdx >= 0; zIdx--) {
         const z = state.zombies[zIdx];
         if (!z.id) z.id = nextZombieId++;
@@ -3599,7 +4493,32 @@
           b.hitIds.add(z.id);
           const killed = applyDamageToZombie(z, b.damage, b.isHeavy, b.x, b.y);
           if (killed) {
-            state.zombies.splice(zIdx, 1);
+            const curIdx = state.zombies.indexOf(z);
+            if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+          }
+
+          // Ricochet Shot Boss Perk: 40% chance to bounce into nearest zombie within 160px!
+          const ricoStacks = p.perks ? p.perks.ricochet : 0;
+          if (ricoStacks > 0 && Math.random() < Math.min(0.85, 0.4 + 0.18 * (ricoStacks - 1))) {
+            let bestTarget = null;
+            let bestDist = 165;
+            for (const cand of state.zombies) {
+              if (!cand || cand === z || cand.hp <= 0) continue;
+              const d2 = Math.hypot(cand.x - z.x, cand.y - z.y);
+              if (d2 < bestDist) {
+                bestDist = d2;
+                bestTarget = cand;
+              }
+            }
+            if (bestTarget) {
+              state.tracerLines.push({ x1: z.x, y1: z.y, x2: bestTarget.x, y2: bestTarget.y, life: 0.12, maxLife: 0.12 });
+              const ricoDmg = Math.max(4, Math.round(b.damage * 0.72));
+              const rKilled = applyDamageToZombie(bestTarget, ricoDmg, b.isHeavy, bestTarget.x, bestTarget.y);
+              if (rKilled) {
+                const rIdx = state.zombies.indexOf(bestTarget);
+                if (rIdx !== -1) state.zombies.splice(rIdx, 1);
+              }
+            }
           }
 
           if (b.pierce > 0) {
@@ -3802,7 +4721,30 @@
     // Update zombies (moving North -> South, gentler steering early on)
     for (let i = state.zombies.length - 1; i >= 0; i--) {
       const z = state.zombies[i];
+      if (!z) continue;
+
+      // Elemental Boss Perk timers (Cryo slow & Incendiary burn damage ticks)
+      if (z.cryoTimer > 0) z.cryoTimer = Math.max(0, z.cryoTimer - dt);
+      if (z.burnTimer > 0) {
+        z.burnTimer = Math.max(0, z.burnTimer - dt);
+        z.burnTickTimer = (z.burnTickTimer || 0) - dt;
+        if (z.burnTickTimer <= 0 && z.burnDps > 0) {
+          z.burnTickTimer = 0.42;
+          spawnBurst(z.x, z.y - 6, "#f97316", 2, 70);
+          const burnedDead = applyDamageToZombie(z, z.burnDps, false, z.x, z.y - 8);
+          if (burnedDead) {
+            const curIdx = state.zombies.indexOf(z);
+            if (curIdx !== -1) state.zombies.splice(curIdx, 1);
+            continue;
+          }
+        }
+      }
+
       let moveSpeed = z.speed;
+      if (z.cryoTimer > 0) {
+        const cryoStacks = p.perks ? p.perks.cryo : 1;
+        moveSpeed *= Math.max(0.45, 0.72 - 0.08 * Math.max(0, cryoStacks - 1));
+      }
       if (z.isBoss) {
         if (z.throwWindupTimer > 0) {
           // Boss plants feet while hoisting a flaming car overhead, creating a real counter-fire window
@@ -3812,6 +4754,38 @@
           moveSpeed *= 0.78;
         }
       }
+
+      // Highway Leaper crouch telegraph -> mid-air pounce arc!
+      if (z.type === "leaper") {
+        if (z.leapAirTimer > 0) {
+          z.leapAirTimer = Math.max(0, z.leapAirTimer - dt);
+          const tLeap = 1 - z.leapAirTimer / 0.36;
+          z.x = z.leapStartX + (z.leapTargetX - z.leapStartX) * tLeap;
+          z.y = z.leapStartY + (z.leapTargetY - z.leapStartY) * tLeap;
+          moveSpeed = 0;
+        } else if (z.leapWindupTimer > 0) {
+          z.leapWindupTimer -= dt;
+          moveSpeed *= 0.12;
+          if (z.leapWindupTimer <= 0) {
+            z.leapWindupTimer = 0;
+            z.leapAirTimer = 0.36;
+            z.leapStartX = z.x;
+            z.leapStartY = z.y;
+            sound.playLeaperPounce();
+            spawnBurst(z.x, z.y + 8, "#fbbf24", 6, 110);
+          }
+        } else if (z.y > 55 && z.y < p.y - 120) {
+          z.leapTimer -= dt;
+          if (z.leapTimer <= 0) {
+            z.leapTimer = rand(2.6, 3.8);
+            z.leapWindupTimer = 0.65;
+            const shiftLanes = (gameRandom() < 0.5 ? -1 : 1) * view.laneWidth * rand(0.65, 1.15);
+            z.leapTargetX = clamp(z.x + shiftLanes, view.roadLeft + 26, view.roadRight - 26);
+            z.leapTargetY = Math.min(p.y - 24, z.y + rand(110, 165));
+          }
+        }
+      }
+
       z.y += moveSpeed * dt;
       z.wobblePhase += z.wobbleRate * dt;
       if (z.hitFlash > 0) z.hitFlash -= dt;
@@ -4605,11 +5579,54 @@
         ctx.fill();
       }
 
-      // Expressive walking / running / spitting gait animations (shared with night-eye overlay)
+      // Volatile Bloater pulsing fiery-orange bio-hazard glow
+      if (z.type === "bloater") {
+        const pulseB = 1 + Math.sin(state.time * 9 + z.wobblePhase) * 0.12;
+        const bio = ctx.createRadialGradient(0, 4, 4, 0, 4, drawW * 0.68 * pulseB);
+        bio.addColorStop(0, "rgba(251, 146, 60, 0.72)");
+        bio.addColorStop(0.6, "rgba(234, 88, 12, 0.32)");
+        bio.addColorStop(1, "rgba(234, 88, 12, 0)");
+        ctx.fillStyle = bio;
+        ctx.beginPath();
+        ctx.arc(0, 4, drawW * 0.68 * pulseB, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Highway Leaper crouch landing-reticle telegraph on the asphalt
+      if (z.type === "leaper" && z.leapWindupTimer > 0) {
+        ctx.save();
+        ctx.translate(z.leapTargetX - z.x, z.leapTargetY - z.y);
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // Cryo frost ring if chilled by Cryo Rounds perk
+      if (z.cryoTimer > 0) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.78)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, drawH * 0.34, drawW * 0.42, drawH * 0.15, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Expressive walking / running / spitting / leaping gait animations (shared with night-eye overlay)
       const tr = getZombieAnimTransform(z);
       ctx.translate(tr.tx, tr.ty);
       ctx.rotate(tr.rot);
-      ctx.scale(tr.sx, tr.sy);
+      let leapScale = 1;
+      if (z.type === "leaper" && z.leapAirTimer > 0) {
+        const tLeap = 1 - z.leapAirTimer / 0.36;
+        leapScale = 1 + Math.sin(tLeap * Math.PI) * 0.45;
+      } else if (z.type === "leaper" && z.leapWindupTimer > 0) {
+        leapScale = 0.86;
+      }
+      ctx.scale(tr.sx * leapScale, tr.sy * leapScale);
 
       if (sp && sp.ready) {
         ctx.drawImage(sp.img, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -4620,6 +5637,16 @@
           ctx.beginPath();
           ctx.arc(-8, -4, sacR, 0, Math.PI * 2);
           ctx.arc(8, -4, sacR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Volatile Bloater glowing explosive pustules
+        if (z.type === "bloater") {
+          const bR = 5.5 + Math.sin(state.time * 12) * 1.4;
+          ctx.fillStyle = "rgba(253, 224, 71, 0.88)";
+          ctx.beginPath();
+          ctx.arc(-9, 2, bR, 0, Math.PI * 2);
+          ctx.arc(10, -2, bR * 0.9, 0, Math.PI * 2);
+          ctx.arc(0, 8, bR * 1.1, 0, Math.PI * 2);
           ctx.fill();
         }
         if (z.hitFlash > 0 && sp.flash) {
@@ -5474,6 +6501,205 @@
     context.closePath();
   }
 
+  function drawRoadHazardsAndConvoys() {
+    // 1. Burning Jackknifed 18-Wheeler Bottlenecks
+    for (const hz of state.roadHazards) {
+      ctx.save();
+      ctx.translate(hz.x, hz.y);
+      const hw = hz.w / 2;
+      const hh = hz.h / 2;
+
+      // Ground drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+      roundRect(ctx, -hw + 5, -hh + 7, hz.w, hz.h, 8);
+      ctx.fill();
+
+      // Main semi trailer body (angled slightly for jackknife look)
+      ctx.save();
+      ctx.rotate(hz.isLeft ? 0.08 : -0.08);
+      ctx.fillStyle = "#3f3f46";
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 2.5;
+      roundRect(ctx, -hw + 6, -hh + 6, hz.w - 12, hz.h - 28, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Ribbed cargo roof lines
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 1.5;
+      for (let rx = -hw + 18; rx < hw - 18; rx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(rx, -hh + 10);
+        ctx.lineTo(rx, hh - 26);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Burning tractor cab jutting sideways at front
+      ctx.fillStyle = "#7f1d1d";
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      roundRect(ctx, hz.isLeft ? -hw + 14 : hw - 64, hh - 30, 50, 26, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Flashing amber hazard beacons + warning text
+      const flash = Math.sin(state.time * 16) > 0;
+      ctx.fillStyle = flash ? "#fde047" : "#f97316";
+      ctx.beginPath();
+      ctx.arc(-hw + 14, hh - 10, 5, 0, Math.PI * 2);
+      ctx.arc(hw - 14, hh - 10, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = "900 10px JetBrains Mono, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fef08a";
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 3;
+      ctx.strokeText("⚠ WRECKED SEMI", 0, -4);
+      ctx.fillText("⚠ WRECKED SEMI", 0, -4);
+      ctx.restore();
+    }
+
+    // 2. Armored Military Supply Convoy Trucks
+    for (const cv of state.convoys) {
+      ctx.save();
+      ctx.translate(cv.x, cv.y);
+      const hw = cv.w / 2;
+      const hh = cv.h / 2;
+
+      ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+      roundRect(ctx, -hw + 4, -hh + 6, cv.w, cv.h, 6);
+      ctx.fill();
+
+      // Olive drab armored military truck chassis + canvas canopy
+      ctx.fillStyle = cv.hitFlash > 0 ? "#fef08a" : "#365314";
+      ctx.strokeStyle = "#84cc16";
+      ctx.lineWidth = 2.2;
+      roundRect(ctx, -hw, -hh, cv.w, cv.h, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      // Front armored cab & windshield
+      ctx.fillStyle = "#1a2e05";
+      ctx.fillRect(-hw + 5, hh - 26, cv.w - 10, 20);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(-hw + 8, hh - 18, cv.w - 16, 7);
+
+      // Military star + loot crate icon
+      ctx.font = "900 13px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fef08a";
+      ctx.fillText("★ LOOT", 0, -10);
+
+      // HP bar above convoy
+      const bw = cv.w + 10;
+      const ratio = clamp(cv.hp / Math.max(1, cv.maxHp), 0, 1);
+      ctx.fillStyle = "rgba(0,0,0,0.88)";
+      ctx.fillRect(-bw / 2, -hh - 12, bw, 6);
+      ctx.fillStyle = "#4ade80";
+      ctx.fillRect(-bw / 2, -hh - 12, bw * ratio, 6);
+
+      ctx.font = "800 9.5px JetBrains Mono, monospace";
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 2.8;
+      const lbl = `🚚 ${Math.ceil(cv.hp)}`;
+      ctx.strokeText(lbl, 0, -hh - 20);
+      ctx.fillStyle = "#fef08a";
+      ctx.fillText(lbl, 0, -hh - 20);
+      ctx.restore();
+    }
+  }
+
+  function drawAirstrikesAndTracers() {
+    // 1. Golden Ricochet Shot Spark Bolts
+    for (const tr of state.tracerLines) {
+      const alpha = clamp(tr.life / tr.maxLife, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = `rgba(253, 224, 71, ${alpha})`;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(tr.x1, tr.y1);
+      ctx.lineTo(tr.x2, tr.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Screaming A-10 Warthog Air-Support Flyover & Target Crosshairs
+    for (const as of state.airstrikes) {
+      // Target reticles for upcoming napalm drops
+      for (const drop of as.drops) {
+        if (drop.detonated) continue;
+        ctx.save();
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.72)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(drop.x, drop.y, 16, 0, Math.PI * 2);
+        ctx.moveTo(drop.x - 22, drop.y);
+        ctx.lineTo(drop.x + 22, drop.y);
+        ctx.moveTo(drop.x, drop.y - 22);
+        ctx.lineTo(drop.x, drop.y + 22);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Twin-engine A-10 silhouette streaking across the highway
+      const cx = view.roadLeft + view.roadWidth / 2;
+      const jy = as.y;
+      ctx.save();
+      ctx.translate(cx, jy);
+
+      // Ground shadow offset
+      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+      ctx.beginPath();
+      ctx.moveTo(28, -42);
+      ctx.lineTo(132, 10);
+      ctx.lineTo(132, 26);
+      ctx.lineTo(42, 18);
+      ctx.lineTo(48, 56);
+      ctx.lineTo(8, 56);
+      ctx.lineTo(14, 18);
+      ctx.lineTo(-76, 26);
+      ctx.lineTo(-76, 10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Jet body + straight A-10 wings + twin tail
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -64);
+      ctx.lineTo(14, -22);
+      ctx.lineTo(116, -6);
+      ctx.lineTo(116, 14);
+      ctx.lineTo(16, 12);
+      ctx.lineTo(22, 48);
+      ctx.lineTo(44, 54);
+      ctx.lineTo(44, 64);
+      ctx.lineTo(-44, 64);
+      ctx.lineTo(-44, 54);
+      ctx.lineTo(-22, 48);
+      ctx.lineTo(-16, 12);
+      ctx.lineTo(-116, 14);
+      ctx.lineTo(-116, -6);
+      ctx.lineTo(-14, -22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Wingtip contrails + twin turbine afterburners
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath();
+      ctx.ellipse(-18, 36, 4.5, 16, 0, 0, Math.PI * 2);
+      ctx.ellipse(18, 36, 4.5, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
 
@@ -5485,6 +6711,7 @@
 
     drawHighwayEnvironment();
     drawAcidPuddlesAndWarnings();
+    drawRoadHazardsAndConvoys();
     drawUpgradesAndBlockades();
     drawBarrelsAndThrownWrecks();
     drawZombies();
@@ -5492,6 +6719,7 @@
     drawRocketsAndShockwaves();
     drawPlayerSquad();
     drawOverheadGantries();
+    drawAirstrikesAndTracers();
     drawParticlesAndText();
 
     ctx.restore();
@@ -5678,10 +6906,11 @@
   window.addEventListener("pointerup", endPointer);
   window.addEventListener("pointercancel", endPointer);
 
-  btnStart.addEventListener("click", () => startNewRun(false));
-  btnRestart.addEventListener("click", () => startNewRun(false));
+  btnStart.addEventListener("click", () => startNewRun(false, false));
+  if (btnStartDaily) btnStartDaily.addEventListener("click", () => startNewRun(false, true));
+  btnRestart.addEventListener("click", () => startNewRun(false, state.isDailyRun));
   btnResume.addEventListener("click", togglePause);
-  btnRestartPause.addEventListener("click", () => startNewRun(false));
+  btnRestartPause.addEventListener("click", () => startNewRun(false, state.isDailyRun));
   btnMainMenuPause.addEventListener("click", returnToMainMenu);
   btnMainMenuGo.addEventListener("click", returnToMainMenu);
   btnPause.addEventListener("click", togglePause);
@@ -5710,7 +6939,12 @@
     card.addEventListener("click", () => {
       sound.unlock(true);
       const k = card.getAttribute("data-score-diff");
-      if (k) {
+      if (k === "daily") {
+        state.leaderboardTab = "daily";
+        syncScoresModal();
+        renderLeaderboardList();
+      } else if (k) {
+        state.leaderboardTab = k;
         setDifficulty(k);
         renderLeaderboardList();
       }
@@ -5800,11 +7034,15 @@
   // Silently connect to Firebase cloud leaderboard in background (if configured)
   leaderboard.init().then((ok) => {
     if (ok && state.playerName) {
+      const badge = getEquippedBadgeIcon();
       for (const d of ["easy", "normal", "hard"]) {
         const rec = state.bestScores[d];
         if (rec && rec.score > 0) {
-          leaderboard.submitScore(d, state.playerName, rec.score, Math.max(1, rec.wave || 1));
+          leaderboard.submitScore(d, state.playerName, rec.score, Math.max(1, rec.wave || 1), badge);
         }
+      }
+      if (state.dailyBest && state.dailyBest.score > 0) {
+        leaderboard.submitDailyScore(state.dailyBest.dayKey, state.playerName, state.dailyBest.score, Math.max(1, state.dailyBest.wave || 1), badge);
       }
     }
   });

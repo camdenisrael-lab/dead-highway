@@ -8,24 +8,39 @@ rules_version = '2';
 // for the Dead Highway global leaderboard (Cloud Firestore Standard
 // Edition with Firebase Anonymous Authentication):
 //
-// Collections:
-//   - leaderboard_easy
-//   - leaderboard_normal
-//   - leaderboard_hard
+// 1. Difficulty Leaderboard Collections:
+//    - leaderboard_easy
+//    - leaderboard_normal
+//    - leaderboard_hard
 //
-// Document ID: {userId} (must match request.auth.uid)
+//    Document ID: {userId} (must match request.auth.uid)
 //
-// Fields (strictly required, no additional fields allowed):
-//   - name: string (required, trimmed, length 2..16) - public display callsign (non-PII)
-//   - score: int (required, > 0 and <= 100000000, monotonic non-decreasing on update) - best score
-//   - wave: int (required, >= 1 and <= 999, monotonic non-decreasing on update) - best wave reached
-//   - difficulty: string (required, immutable; must strictly match collection:
-//       'easy' for leaderboard_easy, 'normal' for leaderboard_normal, 'hard' for leaderboard_hard)
-//   - updatedAt: timestamp (required, must equal request.time / serverTimestamp()) - last update time
+//    Fields (no additional fields allowed):
+//      - name: string (required, trimmed, length 2..16) - public display callsign (non-PII)
+//      - score: int (required, > 0 and <= 100000000, monotonic non-decreasing on update) - best score
+//      - wave: int (required, >= 1 and <= 999, monotonic non-decreasing on update) - best wave reached
+//      - difficulty: string (required, immutable; must strictly match collection:
+//          'easy' for leaderboard_easy, 'normal' for leaderboard_normal, 'hard' for leaderboard_hard)
+//      - badge: string (optional; must be '' or one of '☠', '🔥', '🚀', '❄️', '⚡', '✈️') - achievement flair
+//      - updatedAt: timestamp (required, must equal request.time / serverTimestamp()) - last update time
+//
+// 2. Daily Highway Challenge Collection:
+//    - leaderboard_daily
+//
+//    Document ID: {entryId} (must strictly equal dayKey + '_' + request.auth.uid)
+//
+//    Fields (no additional fields allowed):
+//      - name: string (required, trimmed, length 2..16) - public display callsign (non-PII)
+//      - score: int (required, > 0 and <= 100000000, monotonic non-decreasing on update) - best daily score
+//      - wave: int (required, >= 1 and <= 999, monotonic non-decreasing on update) - best daily wave reached
+//      - dayKey: string (required, immutable, length 10, format YYYY-MM-DD) - UTC/local challenge date key
+//      - badge: string (optional; must be '' or one of '☠', '🔥', '🚀', '❄️', '⚡', '✈️') - achievement flair
+//      - updatedAt: timestamp (required, must equal request.time / serverTimestamp()) - last update time
 //
 // Access Pattern:
-//   - Public read (get, list) on the three leaderboard collections (no PII stored).
-//   - Authenticated owner-only create and update on /{collection}/{userId}.
+//   - Public read (get, list) on the four leaderboard collections (no PII stored).
+//   - Authenticated owner-only create and update on /{difficultyCollection}/{userId}
+//     and /leaderboard_daily/{dayKey}_{userId}.
 //   - Deletes are denied to preserve leaderboard integrity.
 //   - All other collections and subcollections are denied by default.
 //
@@ -46,6 +61,13 @@ service cloud.firestore {
     // Check if the authenticated user owns the target document by ID
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user owns a daily leaderboard document ({dayKey}_{uid})
+    function isDailyEntryOwner(entryId, dayKey) {
+      return isAuthenticated() &&
+        dayKey is string &&
+        entryId == dayKey + '_' + request.auth.uid;
     }
 
     // Validate that the document contains only the allowed fields
@@ -85,19 +107,35 @@ service cloud.firestore {
         wave <= 999;
     }
 
+    // Validate optional achievement badge (omitted, empty string, or one of the 6 exact badge emojis)
+    function isValidOptionalBadge(data) {
+      return !('badge' in data) ||
+        (data.badge is string &&
+         data.badge in ['', '☠', '🔥', '🚀', '❄️', '⚡', '✈️']);
+    }
+
+    // Validate daily challenge key format (YYYY-MM-DD; format-only check, no underscores to prevent ID collision)
+    function isValidDayKey(dayKey) {
+      return dayKey is string &&
+        dayKey.size() == 10 &&
+        dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
     // ===============================================================
     // Domain Validators (Used in BOTH create and update)
     // ===============================================================
 
     function isValidLeaderboardEntry(data, expectedDifficulty) {
-      let allowedFields = ['name', 'score', 'wave', 'difficulty', 'updatedAt'];
+      let allowedFields = ['name', 'score', 'wave', 'difficulty', 'badge', 'updatedAt'];
+      let requiredFields = ['name', 'score', 'wave', 'difficulty', 'updatedAt'];
       return hasOnlyAllowedFields(allowedFields) &&
-        hasRequiredFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
         isValidCallsign(data.name) &&
         isValidScore(data.score) &&
         isValidWave(data.wave) &&
         data.difficulty is string &&
         data.difficulty == expectedDifficulty &&
+        isValidOptionalBadge(data) &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
     }
@@ -105,6 +143,27 @@ service cloud.firestore {
     // Enforce monotonic high-score and wave progression and immutable difficulty on update
     function isMonotonicLeaderboardUpdate() {
       return areImmutableFieldsUnchanged(['difficulty']) &&
+        request.resource.data.score >= resource.data.score &&
+        request.resource.data.wave >= resource.data.wave;
+    }
+
+    function isValidDailyEntry(data) {
+      let allowedFields = ['name', 'score', 'wave', 'dayKey', 'badge', 'updatedAt'];
+      let requiredFields = ['name', 'score', 'wave', 'dayKey', 'updatedAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        isValidCallsign(data.name) &&
+        isValidScore(data.score) &&
+        isValidWave(data.wave) &&
+        isValidDayKey(data.dayKey) &&
+        isValidOptionalBadge(data) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Enforce monotonic daily high-score and wave progression and immutable dayKey on update
+    function isMonotonicDailyUpdate() {
+      return areImmutableFieldsUnchanged(['dayKey']) &&
         request.resource.data.score >= resource.data.score &&
         request.resource.data.wave >= resource.data.wave;
     }
@@ -169,6 +228,29 @@ service cloud.firestore {
         isMonotonicLeaderboardUpdate();
 
       // Prevent players from deleting leaderboard entries
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Daily Highway Challenge Leaderboard Collection
+    // ===============================================================
+
+    match /leaderboard_daily/{entryId} {
+      // Public daily rankings readable before or after sign-in (contains no PII)
+      allow get, list: if true;
+
+      // Owner-only creation: entryId must strictly equal "{dayKey}_{request.auth.uid}"
+      allow create: if isAuthenticated() &&
+        isValidDailyEntry(request.resource.data) &&
+        isDailyEntryOwner(entryId, request.resource.data.dayKey);
+
+      // Owner-only update: preserves ownership via stored dayKey, enforces schema & monotonic progression
+      allow update: if isAuthenticated() &&
+        isDailyEntryOwner(entryId, resource.data.dayKey) &&
+        isValidDailyEntry(request.resource.data) &&
+        isMonotonicDailyUpdate();
+
+      // Prevent players from deleting daily leaderboard entries
       allow delete: if false;
     }
   }
