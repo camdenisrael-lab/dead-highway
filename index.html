@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-title" content="Dead Highway" />
   <meta name="theme-color" content="#101113" />
   <title>DEAD HIGHWAY // Interstate 66 Survival</title>
-  <link rel="manifest" href="manifest.json?v=37" />
+  <link rel="manifest" href="manifest.json?v=38" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="styles.css?v=37" />
+  <link rel="stylesheet" href="styles.css?v=38" />
 </head>
 <body>
   <div id="game-shell">
@@ -133,19 +133,26 @@
       </div>
     </button>
 
-    <!-- Interactive Full-Screen HUD & Rocket Button Layout Editor Dock -->
-    <aside id="hud-editor-dock" class="hud-editor-dock hidden" role="dialog" aria-label="Customize HUD Layout">
+    <!-- Interactive Full-Screen Customize HUD Editor Dock -->
+    <aside id="hud-editor-dock" class="hud-editor-dock hidden" role="dialog" aria-label="Customize HUD">
       <div class="hed-head">
         <span class="hed-title">🎛️ CUSTOMIZE HUD</span>
-        <span class="hed-hint">DRAG BUTTONS ON SCREEN</span>
+        <div class="hed-head-right">
+          <span class="hed-hint">DRAG ON SCREEN</span>
+          <button id="btn-hed-flip" class="hed-flip-btn" type="button" title="Move Dock Top / Bottom">⇅</button>
+        </div>
       </div>
 
-      <div class="hed-target-tabs" role="tablist" aria-label="HUD Element to Edit">
-        <button type="button" class="hed-tab-btn active" data-hed-target="rocket">🚀 ROCKET BUTTON</button>
-        <button type="button" class="hed-tab-btn" data-hed-target="stack">📦 UPGRADE BAR</button>
+      <div class="hed-target-tabs" role="tablist" aria-label="HUD Element to Customize">
+        <button type="button" class="hed-tab-btn active" data-hed-target="rocket">🚀 ROCKET</button>
+        <button type="button" class="hed-tab-btn" data-hed-target="stack">📦 STACK</button>
+        <button type="button" class="hed-tab-btn" data-hed-target="alerts">📣 POPUPS</button>
+        <button type="button" class="hed-tab-btn" data-hed-target="boss">☠ BOSS</button>
+        <button type="button" class="hed-tab-btn" data-hed-target="topHud">📊 TOP</button>
       </div>
 
-      <div id="hed-rocket-options" class="hed-rocket-options">
+      <!-- Rocket-specific options -->
+      <div id="hed-rocket-options" class="hed-sub-options">
         <div class="hed-row-label">BUTTON STYLE</div>
         <div class="hed-pill-group" role="radiogroup" aria-label="Rocket Button Style">
           <button type="button" class="hed-pill-btn active" data-rocket-style="card">CARD</button>
@@ -159,6 +166,20 @@
           <button type="button" class="hed-preset-btn" data-rocket-preset="btm-r">↘ BTM-R</button>
           <button type="button" class="hed-preset-btn" data-rocket-preset="mid-l">⬅ MID-L</button>
           <button type="button" class="hed-preset-btn" data-rocket-preset="mid-r">➡ MID-R</button>
+        </div>
+      </div>
+
+      <!-- Wave & Alert Popup options -->
+      <div id="hed-alerts-options" class="hed-sub-options hidden">
+        <div class="hed-row-label">WAVE &amp; ALERT BANNERS</div>
+        <div class="hed-pill-group" role="radiogroup" aria-label="Wave Popup Banner Filter">
+          <button type="button" class="hed-alert-mode-btn active" data-alert-mode="all">ALL</button>
+          <button type="button" class="hed-alert-mode-btn" data-alert-mode="important">WAVES + BOSS</button>
+          <button type="button" class="hed-alert-mode-btn" data-alert-mode="off">OFF</button>
+        </div>
+        <div class="hed-toggle-pair">
+          <button id="hed-toggle-dmg" class="hed-vis-btn on" type="button">💥 DMG NUMBERS: ON</button>
+          <button id="hed-toggle-float" class="hed-vis-btn on" type="button">✨ TEXT POPUPS: ON</button>
         </div>
       </div>
 
@@ -541,8 +562,8 @@
             </button>
           </div>
           <button id="btn-open-hud-editor" class="hud-customize-launch-btn" type="button">
-            <span class="hcl-main">🎛️ CUSTOMIZE HUD &amp; 🚀 ROCKET BUTTON</span>
-            <span id="hud-layout-summary" class="hcl-sub">Drag anywhere • Size • Round / Pill / Card • Opacity</span>
+            <span class="hcl-main">🎛️ CUSTOMIZE HUD</span>
+            <span id="hud-layout-summary" class="hcl-sub">Drag HUD &amp; wave popups • Size • Opacity • Styles</span>
           </button>
         </div>
 
@@ -716,9 +737,9 @@
     </section>
   </div>
 
-  <script src="firebase-config.js?v=37"></script>
-  <script src="leaderboard.js?v=37"></script>
-  <script src="audio.js?v=37"></script>
-  <script src="game.js?v=37"></script>
+  <script src="firebase-config.js?v=38"></script>
+  <script src="leaderboard.js?v=38"></script>
+  <script src="audio.js?v=38"></script>
+  <script src="game.js?v=38"></script>
 </body>
 </html>

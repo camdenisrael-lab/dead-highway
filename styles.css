@@ -881,7 +881,9 @@ body {
   position: fixed;
   top: 76px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(var(--boss-scale, 1));
+  transform-origin: center center;
+  opacity: var(--boss-opacity, 1);
   z-index: 12;
   width: min(490px, 86vw);
   background: rgba(24, 10, 12, 0.9);
@@ -890,6 +892,18 @@ body {
   padding: 7px 12px 9px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), 0 0 22px rgba(239, 68, 68, 0.35);
   pointer-events: none;
+}
+
+.boss-hud.hud-custom-pos {
+  transform: scale(var(--boss-scale, 1));
+}
+
+.boss-hud.boss-compact .boss-lethal {
+  display: none;
+}
+
+.boss-hud.boss-compact {
+  padding: 5px 10px 6px;
 }
 
 .boss-hud-top {
@@ -942,7 +956,9 @@ body {
   position: fixed;
   top: 132px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(var(--alert-scale, 1));
+  transform-origin: center center;
+  opacity: var(--alert-opacity, 1);
   z-index: 15;
   padding: 8px 20px;
   border-radius: 6px;
@@ -958,6 +974,11 @@ body {
   animation: bannerPop 0.22s ease-out;
 }
 
+.alert-banner.hud-custom-pos {
+  transform: scale(var(--alert-scale, 1));
+  animation: bannerPopCustom 0.2s ease-out;
+}
+
 .alert-banner.danger {
   border-color: rgba(239, 68, 68, 0.9);
   background: rgba(55, 12, 12, 0.92);
@@ -967,11 +988,20 @@ body {
 @keyframes bannerPop {
   from {
     opacity: 0;
-    transform: translate(-50%, -10px) scale(0.95);
+    transform: translate(-50%, -10px) scale(calc(var(--alert-scale, 1) * 0.95));
   }
   to {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    opacity: var(--alert-opacity, 1);
+    transform: translate(-50%, 0) scale(var(--alert-scale, 1));
+  }
+}
+
+@keyframes bannerPopCustom {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: var(--alert-opacity, 1);
   }
 }
 
@@ -2897,19 +2927,28 @@ kbd {
   opacity: 0.9;
 }
 
-/* Interactive live drag state on Rocket & Upgrade Stack widgets */
+/* Interactive live drag state on HUD & Popup widgets */
 body.hud-editing .rocket-widget,
-body.hud-editing .upgrade-stack-bar {
+body.hud-editing .upgrade-stack-bar,
+body.hud-editing .alert-banner,
+body.hud-editing .boss-hud {
   pointer-events: auto !important;
   touch-action: none !important;
   user-select: none;
   cursor: grab;
   z-index: 42 !important;
   transition: none !important;
+  animation: none !important;
+}
+
+body.hud-editing .hud {
+  pointer-events: auto !important;
 }
 
 body.hud-editing .rocket-widget:active,
-body.hud-editing .upgrade-stack-bar:active {
+body.hud-editing .upgrade-stack-bar:active,
+body.hud-editing .alert-banner:active,
+body.hud-editing .boss-hud:active {
   cursor: grabbing;
 }
 
@@ -2928,27 +2967,44 @@ body.hud-editing .hud-edit-preview-hidden {
   opacity: 0.28 !important;
 }
 
+/* Top HUD custom opacity, scale & clean sign mode */
+.hud {
+  opacity: var(--top-hud-opacity, 1);
+  transform: scale(var(--top-hud-scale, 1));
+  transform-origin: top center;
+}
+
+.hud.hud-clean-sign .sign-top,
+.hud.hud-clean-sign .daily-pill {
+  display: none !important;
+}
+
 .hud-editor-dock {
   position: fixed;
   top: calc(10px + var(--safe-top, env(safe-area-inset-top)));
   left: 50%;
   transform: translateX(-50%);
   z-index: 45;
-  width: min(368px, calc(100vw - 20px));
+  width: min(392px, calc(100vw - 16px));
   background: rgba(15, 17, 22, 0.94);
   border: 1px solid rgba(251, 191, 36, 0.65);
   border-radius: 12px;
-  padding: 11px 12px;
+  padding: 10px 11px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   transition: opacity 0.14s ease;
 }
 
+.hud-editor-dock.dock-bottom {
+  top: auto;
+  bottom: calc(10px + var(--safe-bottom, env(safe-area-inset-bottom)));
+}
+
 .hud-editor-dock.dragging-away {
-  opacity: 0.2;
+  opacity: 0.16;
   pointer-events: none;
 }
 
@@ -2957,6 +3013,27 @@ body.hud-editing .hud-edit-preview-hidden {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.hed-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hed-flip-btn {
+  width: 26px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .hed-title {
@@ -2980,20 +3057,21 @@ body.hud-editing .hud-edit-preview-hidden {
 
 .hed-target-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
 }
 
 .hed-tab-btn {
-  padding: 7px 8px;
-  border-radius: 7px;
+  padding: 6px 2px;
+  border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.05);
   color: #d1d5db;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 9px;
   font-weight: 800;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .hed-tab-btn.active {
@@ -3002,10 +3080,34 @@ body.hud-editing .hud-edit-preview-hidden {
   color: #fef08a;
 }
 
-.hed-rocket-options {
+.hed-sub-options {
   display: flex;
   flex-direction: column;
   gap: 5px;
+}
+
+.hed-toggle-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.hed-alert-mode-btn {
+  padding: 6px 4px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e5e7eb;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.hed-alert-mode-btn.active {
+  background: rgba(249, 115, 22, 0.24);
+  border-color: #fb923c;
+  color: #fef08a;
 }
 
 .hed-row-label {

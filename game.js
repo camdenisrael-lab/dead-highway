@@ -163,14 +163,19 @@
   const admPerkDraftBtn = document.getElementById("adm-perk-draft");
   const admClearZombiesBtn = document.getElementById("adm-clear-zombies");
 
-  // User Customizable HUD & Rocket Button Editor elements
+  // User Customizable HUD Editor elements
   const btnOpenHudEditor = document.getElementById("btn-open-hud-editor");
   const hudLayoutSummaryEl = document.getElementById("hud-layout-summary");
   const hudEditorDockEl = document.getElementById("hud-editor-dock");
+  const btnHedFlip = document.getElementById("btn-hed-flip");
   const hedTabButtons = Array.from(document.querySelectorAll(".hed-tab-btn"));
   const hedRocketOptionsEl = document.getElementById("hed-rocket-options");
+  const hedAlertsOptionsEl = document.getElementById("hed-alerts-options");
   const hedStyleButtons = Array.from(document.querySelectorAll(".hed-pill-btn"));
   const hedPresetButtons = Array.from(document.querySelectorAll(".hed-preset-btn"));
+  const hedAlertModeButtons = Array.from(document.querySelectorAll(".hed-alert-mode-btn"));
+  const hedToggleDmgBtn = document.getElementById("hed-toggle-dmg");
+  const hedToggleFloatBtn = document.getElementById("hed-toggle-float");
   const hedSizeSlider = document.getElementById("hed-size-slider");
   const hedSizeValEl = document.getElementById("hed-size-val");
   const hedOpacitySlider = document.getElementById("hed-opacity-slider");
@@ -1506,6 +1511,29 @@
         opacity: 1.0,
         hidden: false,
       },
+      alerts: {
+        customPos: false,
+        xPct: 50,
+        yPct: 24,
+        scale: 1.0,
+        opacity: 1.0,
+        mode: "all", // "all" | "important" | "off"
+        damageNumbers: true,
+        floatingText: true,
+      },
+      boss: {
+        customPos: false,
+        xPct: 50,
+        yPct: 16,
+        scale: 1.0,
+        opacity: 1.0,
+        compact: false,
+      },
+      topHud: {
+        scale: 1.0,
+        opacity: 1.0,
+        cleanSign: false,
+      },
     };
   }
 
@@ -1529,9 +1557,34 @@
           def.stack.customPos = Boolean(raw.stack.customPos);
           if (typeof raw.stack.xPct === "number") def.stack.xPct = clamp(raw.stack.xPct, 2, 98);
           if (typeof raw.stack.yPct === "number") def.stack.yPct = clamp(raw.stack.yPct, 6, 96);
-          if (typeof raw.stack.scale === "number") def.stack.scale = clamp(raw.stack.scale, 0.65, 1.45);
+          if (typeof raw.stack.scale === "number") def.stack.scale = clamp(raw.stack.scale, 0.65, 1.35);
           if (typeof raw.stack.opacity === "number") def.stack.opacity = clamp(raw.stack.opacity, 0.35, 1.0);
           def.stack.hidden = Boolean(raw.stack.hidden);
+        }
+        if (raw.alerts && typeof raw.alerts === "object") {
+          def.alerts.customPos = Boolean(raw.alerts.customPos);
+          if (typeof raw.alerts.xPct === "number") def.alerts.xPct = clamp(raw.alerts.xPct, 4, 96);
+          if (typeof raw.alerts.yPct === "number") def.alerts.yPct = clamp(raw.alerts.yPct, 6, 94);
+          if (typeof raw.alerts.scale === "number") def.alerts.scale = clamp(raw.alerts.scale, 0.65, 1.35);
+          if (typeof raw.alerts.opacity === "number") def.alerts.opacity = clamp(raw.alerts.opacity, 0.35, 1.0);
+          if (raw.alerts.mode === "all" || raw.alerts.mode === "important" || raw.alerts.mode === "off") {
+            def.alerts.mode = raw.alerts.mode;
+          }
+          if (typeof raw.alerts.damageNumbers === "boolean") def.alerts.damageNumbers = raw.alerts.damageNumbers;
+          if (typeof raw.alerts.floatingText === "boolean") def.alerts.floatingText = raw.alerts.floatingText;
+        }
+        if (raw.boss && typeof raw.boss === "object") {
+          def.boss.customPos = Boolean(raw.boss.customPos);
+          if (typeof raw.boss.xPct === "number") def.boss.xPct = clamp(raw.boss.xPct, 4, 96);
+          if (typeof raw.boss.yPct === "number") def.boss.yPct = clamp(raw.boss.yPct, 6, 94);
+          if (typeof raw.boss.scale === "number") def.boss.scale = clamp(raw.boss.scale, 0.65, 1.3);
+          if (typeof raw.boss.opacity === "number") def.boss.opacity = clamp(raw.boss.opacity, 0.35, 1.0);
+          def.boss.compact = Boolean(raw.boss.compact);
+        }
+        if (raw.topHud && typeof raw.topHud === "object") {
+          if (typeof raw.topHud.scale === "number") def.topHud.scale = clamp(raw.topHud.scale, 0.8, 1.15);
+          if (typeof raw.topHud.opacity === "number") def.topHud.opacity = clamp(raw.topHud.opacity, 0.4, 1.0);
+          def.topHud.cleanSign = Boolean(raw.topHud.cleanSign);
         }
       }
     } catch (_) {}
@@ -1548,14 +1601,16 @@
   function syncHudLayoutSummary() {
     if (!hudLayoutSummaryEl) return;
     const r = state.hudLayout.rocket;
+    const a = state.hudLayout.alerts;
     const styleLbl = r.style === "round" ? "Round" : r.style === "pill" ? "Pill" : "Card";
-    const posLbl = r.customPos ? `Custom (${Math.round(r.xPct)}%, ${Math.round(r.yPct)}%)` : "Default Corner";
-    const sizeLbl = `${Math.round(r.scale * 100)}%`;
-    hudLayoutSummaryEl.textContent = `Rocket: ${styleLbl} • ${posLbl} • ${sizeLbl}`;
+    const popLbl = a.mode === "off" ? "Popups Off" : a.mode === "important" ? "Waves+Boss" : "All Popups";
+    const dmgLbl = a.damageNumbers ? "" : " • No Dmg#";
+    hudLayoutSummaryEl.textContent = `Rocket: ${styleLbl} ${Math.round(r.scale * 100)}% • ${popLbl}${dmgLbl}`;
   }
 
   function positionCustomWidget(el, cfg) {
     if (!el) return;
+    el.classList.toggle("hud-custom-pos", Boolean(cfg.customPos));
     if (!cfg.customPos) {
       el.style.left = "";
       el.style.top = "";
@@ -1568,7 +1623,7 @@
     const safeTop = (view.device && view.device.safeTop) || 0;
     const safeBottom = (view.device && view.device.safeBottom) || 0;
     const baseW = el.offsetWidth || 120;
-    const baseH = el.offsetHeight || 52;
+    const baseH = el.offsetHeight || 48;
     const visHalfW = (baseW * cfg.scale) * 0.5;
     const visHalfH = (baseH * cfg.scale) * 0.5;
     const minCx = Math.min(vw * 0.5, visHalfW + 8);
@@ -1585,8 +1640,7 @@
 
   function applyHudLayout() {
     if (!state || !state.hudLayout) return;
-    const r = state.hudLayout.rocket;
-    const s = state.hudLayout.stack;
+    const { rocket: r, stack: s, alerts: a, boss: b, topHud: t } = state.hudLayout;
 
     if (rocketWidgetEl) {
       rocketWidgetEl.dataset.rocketStyle = r.style;
@@ -1605,68 +1659,148 @@
       stackBarEl.classList.toggle("hud-edit-preview-hidden", state.hudEditing && s.hidden);
       positionCustomWidget(stackBarEl, s);
     }
+
+    if (alertBannerEl) {
+      alertBannerEl.style.setProperty("--alert-scale", String(a.scale));
+      alertBannerEl.style.setProperty("--alert-opacity", String(a.opacity));
+      alertBannerEl.classList.toggle("hud-edit-preview-hidden", state.hudEditing && a.mode === "off");
+      positionCustomWidget(alertBannerEl, a);
+    }
+
+    if (bossHudEl) {
+      bossHudEl.style.setProperty("--boss-scale", String(b.scale));
+      bossHudEl.style.setProperty("--boss-opacity", String(b.opacity));
+      bossHudEl.classList.toggle("boss-compact", Boolean(b.compact));
+      positionCustomWidget(bossHudEl, b);
+    }
+
+    if (hudEl) {
+      hudEl.style.setProperty("--top-hud-scale", String(t.scale));
+      hudEl.style.setProperty("--top-hud-opacity", String(t.opacity));
+      hudEl.classList.toggle("hud-clean-sign", Boolean(t.cleanSign));
+    }
+
     syncHudLayoutSummary();
   }
 
+  function getActiveHudCfg() {
+    const key = state.hudEditorTarget || "rocket";
+    return state.hudLayout[key] || state.hudLayout.rocket;
+  }
+
   function selectHudEditorTarget(targetKey) {
-    state.hudEditorTarget = targetKey === "stack" ? "stack" : "rocket";
+    const valid = ["rocket", "stack", "alerts", "boss", "topHud"];
+    state.hudEditorTarget = valid.includes(targetKey) ? targetKey : "rocket";
+    const t = state.hudEditorTarget;
+
     hedTabButtons.forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-hed-target") === state.hudEditorTarget);
+      btn.classList.toggle("active", btn.getAttribute("data-hed-target") === t);
     });
-    if (rocketWidgetEl) {
-      rocketWidgetEl.classList.toggle("hud-edit-selected", state.hudEditorTarget === "rocket");
+    if (rocketWidgetEl) rocketWidgetEl.classList.toggle("hud-edit-selected", t === "rocket");
+    if (stackBarEl) stackBarEl.classList.toggle("hud-edit-selected", t === "stack");
+    if (alertBannerEl) alertBannerEl.classList.toggle("hud-edit-selected", t === "alerts");
+    if (bossHudEl) bossHudEl.classList.toggle("hud-edit-selected", t === "boss");
+    if (hudEl) hudEl.classList.toggle("hud-edit-selected", t === "topHud");
+
+    if (hedRocketOptionsEl) hedRocketOptionsEl.classList.toggle("hidden", t !== "rocket");
+    if (hedAlertsOptionsEl) hedAlertsOptionsEl.classList.toggle("hidden", t !== "alerts");
+
+    // Smart dock auto-placement: move dock to bottom when editing top-screen elements so nothing overlaps!
+    if (hudEditorDockEl && !state.hudDockManualFlip) {
+      const editTop = t === "alerts" || t === "boss" || t === "topHud";
+      hudEditorDockEl.classList.toggle("dock-bottom", editTop);
     }
-    if (stackBarEl) {
-      stackBarEl.classList.toggle("hud-edit-selected", state.hudEditorTarget === "stack");
-    }
-    if (hedRocketOptionsEl) {
-      hedRocketOptionsEl.classList.toggle("hidden", state.hudEditorTarget !== "rocket");
-    }
+
     syncHudEditorControls();
   }
 
   function syncHudEditorControls() {
-    const isRocket = state.hudEditorTarget === "rocket";
-    const cfg = isRocket ? state.hudLayout.rocket : state.hudLayout.stack;
+    const t = state.hudEditorTarget || "rocket";
+    const cfg = getActiveHudCfg();
     if (hedSizeSlider) {
-      hedSizeSlider.min = "65";
-      hedSizeSlider.max = isRocket ? "155" : "135";
+      const limits = {
+        rocket: [65, 155],
+        stack: [65, 135],
+        alerts: [65, 135],
+        boss: [65, 130],
+        topHud: [80, 115],
+      }[t] || [65, 145];
+      hedSizeSlider.min = String(limits[0]);
+      hedSizeSlider.max = String(limits[1]);
       const pct = Math.round(cfg.scale * 100);
       hedSizeSlider.value = String(pct);
       if (hedSizeValEl) hedSizeValEl.textContent = `${pct}%`;
     }
     if (hedOpacitySlider) {
+      hedOpacitySlider.min = t === "topHud" ? "40" : "35";
       const opPct = Math.round(cfg.opacity * 100);
       hedOpacitySlider.value = String(opPct);
       if (hedOpacityValEl) hedOpacityValEl.textContent = `${opPct}%`;
     }
-    if (isRocket) {
+
+    if (t === "rocket") {
       hedStyleButtons.forEach((b) => {
         b.classList.toggle("active", b.getAttribute("data-rocket-style") === cfg.style);
       });
       if (hedToggleVisBtn) {
+        hedToggleVisBtn.classList.remove("hidden");
         hedToggleVisBtn.textContent = cfg.onlyWhenLoaded
           ? "👁️ ONLY SHOW WHEN LOADED: ON"
           : "👁️ ONLY SHOW WHEN LOADED: OFF";
         hedToggleVisBtn.classList.toggle("on", cfg.onlyWhenLoaded);
       }
-    } else if (hedToggleVisBtn) {
-      hedToggleVisBtn.textContent = cfg.hidden
-        ? "👁️ UPGRADE BAR IN GAME: HIDDEN"
-        : "👁️ UPGRADE BAR IN GAME: SHOWN";
-      hedToggleVisBtn.classList.toggle("on", !cfg.hidden);
+    } else if (t === "stack") {
+      if (hedToggleVisBtn) {
+        hedToggleVisBtn.classList.remove("hidden");
+        hedToggleVisBtn.textContent = cfg.hidden
+          ? "👁️ UPGRADE BAR IN GAME: HIDDEN"
+          : "👁️ UPGRADE BAR IN GAME: SHOWN";
+        hedToggleVisBtn.classList.toggle("on", !cfg.hidden);
+      }
+    } else if (t === "alerts") {
+      hedAlertModeButtons.forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-alert-mode") === cfg.mode);
+      });
+      if (hedToggleDmgBtn) {
+        hedToggleDmgBtn.textContent = cfg.damageNumbers ? "💥 DMG NUMBERS: ON" : "💥 DMG NUMBERS: OFF";
+        hedToggleDmgBtn.classList.toggle("on", cfg.damageNumbers);
+      }
+      if (hedToggleFloatBtn) {
+        hedToggleFloatBtn.textContent = cfg.floatingText ? "✨ TEXT POPUPS: ON" : "✨ TEXT POPUPS: OFF";
+        hedToggleFloatBtn.classList.toggle("on", cfg.floatingText);
+      }
+      if (hedToggleVisBtn) hedToggleVisBtn.classList.add("hidden");
+    } else if (t === "boss") {
+      if (hedToggleVisBtn) {
+        hedToggleVisBtn.classList.remove("hidden");
+        hedToggleVisBtn.textContent = cfg.compact
+          ? "📏 COMPACT BOSS BAR: ON"
+          : "📏 COMPACT BOSS BAR: OFF";
+        hedToggleVisBtn.classList.toggle("on", cfg.compact);
+      }
+    } else if (t === "topHud") {
+      if (hedToggleVisBtn) {
+        hedToggleVisBtn.classList.remove("hidden");
+        hedToggleVisBtn.textContent = cfg.cleanSign
+          ? "🧼 MINIMAL HIGHWAY SIGN: ON"
+          : "🧼 MINIMAL HIGHWAY SIGN: OFF";
+        hedToggleVisBtn.classList.toggle("on", cfg.cleanSign);
+      }
     }
   }
+
+  let savedAlertPreviewState = null;
 
   function openHudEditor() {
     if (!hudEditorDockEl) return;
     sound.unlock(true);
     state.hudEditing = true;
+    state.hudDockManualFlip = false;
     document.body.classList.add("hud-editing");
     overlayPause.classList.add("hidden");
     overlayStart.classList.add("hidden");
 
-    // Show live HUD & Rocket widget in an active "x2 READY" preview so player sees real combat appearance!
+    // Show live HUD, Rocket, Upgrade Stack, Boss Bar, and Wave Popup preview so EVERY element can be dragged & styled!
     hudEl.classList.remove("hidden");
     if (stackBarEl) {
       stackBarEl.classList.remove("hidden", "hud-user-hidden");
@@ -1678,10 +1812,23 @@
       if (rocketCountEl) rocketCountEl.textContent = "x2";
       if (rocketStatusEl) rocketStatusEl.textContent = "DRAG TO MOVE • TAP TO SELECT";
     }
+    if (alertBannerEl) {
+      savedAlertPreviewState = {
+        text: alertBannerEl.textContent,
+        wasHidden: alertBannerEl.classList.contains("hidden"),
+        wasDanger: alertBannerEl.classList.contains("danger"),
+      };
+      alertBannerEl.textContent = "WAVE 3 — BOSS INBOUND!";
+      alertBannerEl.classList.remove("hidden", "danger");
+      alertBannerEl.classList.add("hud-edit-target");
+    }
+    if (bossHudEl) {
+      bossHudEl.classList.remove("hidden");
+      bossHudEl.classList.add("hud-edit-target");
+    }
 
-    hudEditorDockEl.classList.remove("hidden", "dragging-away");
+    hudEditorDockEl.classList.remove("hidden", "dragging-away", "dock-bottom");
     selectHudEditorTarget("rocket");
-    // Apply layout on next animation frame after display:block so offsetWidth/offsetHeight are accurate
     applyHudLayout();
     requestAnimationFrame(applyHudLayout);
   }
@@ -1692,19 +1839,27 @@
     state.hudEditing = false;
     document.body.classList.remove("hud-editing");
     if (hudEditorDockEl) hudEditorDockEl.classList.add("hidden");
-    if (rocketWidgetEl) {
-      rocketWidgetEl.classList.remove("hud-edit-target", "hud-edit-selected");
-    }
-    if (stackBarEl) {
-      stackBarEl.classList.remove("hud-edit-target", "hud-edit-selected", "hud-edit-preview-hidden");
+
+    [rocketWidgetEl, stackBarEl, alertBannerEl, bossHudEl, hudEl].forEach((el) => {
+      if (el) el.classList.remove("hud-edit-target", "hud-edit-selected", "hud-edit-preview-hidden");
+    });
+
+    if (alertBannerEl && savedAlertPreviewState) {
+      alertBannerEl.textContent = savedAlertPreviewState.text;
+      alertBannerEl.classList.toggle("danger", savedAlertPreviewState.wasDanger);
+      alertBannerEl.classList.toggle("hidden", savedAlertPreviewState.wasHidden || state.alertTimer <= 0);
+      savedAlertPreviewState = null;
     }
 
     if (state.settingsReturnTo === "start") {
       hudEl.classList.add("hidden");
       if (stackBarEl) stackBarEl.classList.add("hidden");
       if (rocketWidgetEl) rocketWidgetEl.classList.add("hidden");
-    } else if (state.player) {
-      syncHud();
+      if (bossHudEl) bossHudEl.classList.add("hidden");
+      if (alertBannerEl) alertBannerEl.classList.add("hidden");
+    } else {
+      if (bossHudEl && !getActiveBoss()) bossHudEl.classList.add("hidden");
+      if (state.player) syncHud();
     }
     applyHudLayout();
 
@@ -1742,7 +1897,8 @@
       const vh = view.height || window.innerHeight;
       const cx = e.clientX - offX;
       const cy = e.clientY - offY;
-      const cfg = targetKey === "rocket" ? state.hudLayout.rocket : state.hudLayout.stack;
+      const cfg = state.hudLayout[targetKey];
+      if (!cfg) return;
       cfg.customPos = true;
       cfg.xPct = clamp((cx / vw) * 100, 2, 98);
       cfg.yPct = clamp((cy / vh) * 100, 6, 96);
@@ -2949,10 +3105,25 @@
   }
 
   function showAlert(text, isDanger, durationSec) {
+    if (state.hudEditing) return;
+    const alertCfg = state.hudLayout && state.hudLayout.alerts;
+    if (alertCfg) {
+      if (alertCfg.mode === "off") return;
+      if (
+        alertCfg.mode === "important" &&
+        !isDanger &&
+        !/WAVE|BOSS|DEFEATED|INBOUND|SEMI|AIRSTRIKE|DAILY|SANDBOX|NEW HIGH/i.test(String(text || ""))
+      ) {
+        return;
+      }
+    }
     alertBannerEl.textContent = text;
     alertBannerEl.classList.remove("hidden", "danger");
     if (isDanger) alertBannerEl.classList.add("danger");
     state.alertTimer = durationSec || 2.0;
+    if (alertCfg && alertCfg.customPos) {
+      positionCustomWidget(alertBannerEl, alertCfg);
+    }
   }
 
   // ==================== HUD SYNC ====================
@@ -4427,6 +4598,7 @@
   }
 
   function spawnFloatingText(x, y, text, color, size) {
+    if (state.hudLayout && state.hudLayout.alerts && !state.hudLayout.alerts.floatingText) return;
     state.floatingTexts.push({
       x,
       y,
@@ -4440,6 +4612,7 @@
   }
 
   function spawnDamageNumber(x, y, amount, color, isHeavy) {
+    if (state.hudLayout && state.hudLayout.alerts && !state.hudLayout.alerts.damageNumbers) return;
     if (state.damageNumbers.length >= 68) {
       state.damageNumbers.shift();
     }
@@ -7870,15 +8043,32 @@
     });
   }
 
-  // Interactive HUD & Rocket Button Layout Editor bindings
+  // Interactive Customize HUD Editor bindings (Rocket, Upgrade Stack, Wave Popups, Boss Bar, Top HUD)
   bindHudEditorDrag(rocketWidgetEl, "rocket");
   bindHudEditorDrag(stackBarEl, "stack");
+  bindHudEditorDrag(alertBannerEl, "alerts");
+  bindHudEditorDrag(bossHudEl, "boss");
+  if (hudEl) {
+    hudEl.addEventListener("pointerdown", (e) => {
+      if (!state.hudEditing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      selectHudEditorTarget("topHud");
+    });
+  }
 
   if (btnOpenHudEditor) {
     btnOpenHudEditor.addEventListener("click", openHudEditor);
   }
+  if (btnHedFlip && hudEditorDockEl) {
+    btnHedFlip.addEventListener("click", () => {
+      state.hudDockManualFlip = true;
+      hudEditorDockEl.classList.toggle("dock-bottom");
+    });
+  }
   hedTabButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
+      state.hudDockManualFlip = false;
       selectHudEditorTarget(btn.getAttribute("data-hed-target"));
     });
   });
@@ -7917,10 +8107,33 @@
       saveHudLayout();
     });
   });
+  hedAlertModeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.getAttribute("data-alert-mode") || "all";
+      state.hudLayout.alerts.mode = mode;
+      applyHudLayout();
+      syncHudEditorControls();
+      saveHudLayout();
+    });
+  });
+  if (hedToggleDmgBtn) {
+    hedToggleDmgBtn.addEventListener("click", () => {
+      state.hudLayout.alerts.damageNumbers = !state.hudLayout.alerts.damageNumbers;
+      syncHudEditorControls();
+      saveHudLayout();
+    });
+  }
+  if (hedToggleFloatBtn) {
+    hedToggleFloatBtn.addEventListener("click", () => {
+      state.hudLayout.alerts.floatingText = !state.hudLayout.alerts.floatingText;
+      syncHudEditorControls();
+      saveHudLayout();
+    });
+  }
   if (hedSizeSlider) {
     hedSizeSlider.addEventListener("input", () => {
       const pct = Number(hedSizeSlider.value) || 100;
-      const cfg = state.hudEditorTarget === "rocket" ? state.hudLayout.rocket : state.hudLayout.stack;
+      const cfg = getActiveHudCfg();
       cfg.scale = pct / 100;
       if (hedSizeValEl) hedSizeValEl.textContent = `${pct}%`;
       applyHudLayout();
@@ -7930,7 +8143,7 @@
   if (hedOpacitySlider) {
     hedOpacitySlider.addEventListener("input", () => {
       const pct = Number(hedOpacitySlider.value) || 100;
-      const cfg = state.hudEditorTarget === "rocket" ? state.hudLayout.rocket : state.hudLayout.stack;
+      const cfg = getActiveHudCfg();
       cfg.opacity = pct / 100;
       if (hedOpacityValEl) hedOpacityValEl.textContent = `${pct}%`;
       applyHudLayout();
@@ -7939,10 +8152,15 @@
   }
   if (hedToggleVisBtn) {
     hedToggleVisBtn.addEventListener("click", () => {
-      if (state.hudEditorTarget === "rocket") {
+      const t = state.hudEditorTarget;
+      if (t === "rocket") {
         state.hudLayout.rocket.onlyWhenLoaded = !state.hudLayout.rocket.onlyWhenLoaded;
-      } else {
+      } else if (t === "stack") {
         state.hudLayout.stack.hidden = !state.hudLayout.stack.hidden;
+      } else if (t === "boss") {
+        state.hudLayout.boss.compact = !state.hudLayout.boss.compact;
+      } else if (t === "topHud") {
+        state.hudLayout.topHud.cleanSign = !state.hudLayout.topHud.cleanSign;
       }
       applyHudLayout();
       syncHudEditorControls();
