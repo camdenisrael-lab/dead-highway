@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-title" content="Dead Highway" />
   <meta name="theme-color" content="#101113" />
   <title>DEAD HIGHWAY // Interstate 66 Survival</title>
-  <link rel="manifest" href="manifest.json?v=36" />
+  <link rel="manifest" href="manifest.json?v=37" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="styles.css?v=36" />
+  <link rel="stylesheet" href="styles.css?v=37" />
 </head>
 <body>
   <div id="game-shell">
@@ -120,8 +120,8 @@
       </div>
     </aside>
 
-    <!-- Rocket Launcher Ordnance Widget (stacks rounds; double-tap, click, or press R / Right-Click to launch) -->
-    <button id="rocket-widget" class="rocket-widget hidden empty" type="button" title="Fire Rocket Launcher (Double-Tap / R / E / Right-Click)" aria-label="Fire Rocket Launcher">
+    <!-- Rocket Launcher Ordnance Widget (stacks rounds; customizable position, size, opacity & style) -->
+    <button id="rocket-widget" class="rocket-widget hidden empty" type="button" data-rocket-style="card" title="Fire Rocket Launcher (Double-Tap / R / E / Right-Click)" aria-label="Fire Rocket Launcher">
       <div class="rocket-top">
         <span class="rocket-icon">🚀</span>
         <span class="rocket-title">ROCKET LAUNCHER</span>
@@ -132,6 +132,58 @@
         <span class="rocket-key">DBL-TAP / <kbd>R</kbd></span>
       </div>
     </button>
+
+    <!-- Interactive Full-Screen HUD & Rocket Button Layout Editor Dock -->
+    <aside id="hud-editor-dock" class="hud-editor-dock hidden" role="dialog" aria-label="Customize HUD Layout">
+      <div class="hed-head">
+        <span class="hed-title">🎛️ CUSTOMIZE HUD</span>
+        <span class="hed-hint">DRAG BUTTONS ON SCREEN</span>
+      </div>
+
+      <div class="hed-target-tabs" role="tablist" aria-label="HUD Element to Edit">
+        <button type="button" class="hed-tab-btn active" data-hed-target="rocket">🚀 ROCKET BUTTON</button>
+        <button type="button" class="hed-tab-btn" data-hed-target="stack">📦 UPGRADE BAR</button>
+      </div>
+
+      <div id="hed-rocket-options" class="hed-rocket-options">
+        <div class="hed-row-label">BUTTON STYLE</div>
+        <div class="hed-pill-group" role="radiogroup" aria-label="Rocket Button Style">
+          <button type="button" class="hed-pill-btn active" data-rocket-style="card">CARD</button>
+          <button type="button" class="hed-pill-btn" data-rocket-style="round">⭕ ROUND</button>
+          <button type="button" class="hed-pill-btn" data-rocket-style="pill">PILL</button>
+        </div>
+
+        <div class="hed-row-label">QUICK POSITION</div>
+        <div class="hed-preset-group" aria-label="Rocket Button Quick Position">
+          <button type="button" class="hed-preset-btn" data-rocket-preset="btm-l">↙ BTM-L</button>
+          <button type="button" class="hed-preset-btn" data-rocket-preset="btm-r">↘ BTM-R</button>
+          <button type="button" class="hed-preset-btn" data-rocket-preset="mid-l">⬅ MID-L</button>
+          <button type="button" class="hed-preset-btn" data-rocket-preset="mid-r">➡ MID-R</button>
+        </div>
+      </div>
+
+      <div class="hed-sliders">
+        <label class="hed-slider-row">
+          <span>SIZE</span>
+          <input type="range" id="hed-size-slider" min="65" max="155" step="5" value="100" />
+          <strong id="hed-size-val">100%</strong>
+        </label>
+        <label class="hed-slider-row">
+          <span>OPACITY</span>
+          <input type="range" id="hed-opacity-slider" min="35" max="100" step="5" value="100" />
+          <strong id="hed-opacity-val">100%</strong>
+        </label>
+      </div>
+
+      <button id="hed-toggle-vis" class="hed-vis-btn" type="button">
+        👁️ ONLY SHOW WHEN LOADED: OFF
+      </button>
+
+      <div class="hed-actions">
+        <button id="btn-hed-reset" class="secondary-btn hed-btn" type="button">↺ RESET</button>
+        <button id="btn-hed-done" class="primary-btn hed-btn" type="button">✓ SAVE &amp; DONE</button>
+      </div>
+    </aside>
 
     <!-- Floating In-Game Admin / Sandbox Controls Drawer (unlocked via Settings -> Admin "3445") -->
     <aside id="admin-panel" class="admin-panel hidden" aria-label="Admin Sandbox Controls">
@@ -488,6 +540,10 @@
               <span>Larger HUD</span>
             </button>
           </div>
+          <button id="btn-open-hud-editor" class="hud-customize-launch-btn" type="button">
+            <span class="hcl-main">🎛️ CUSTOMIZE HUD &amp; 🚀 ROCKET BUTTON</span>
+            <span id="hud-layout-summary" class="hcl-sub">Drag anywhere • Size • Round / Pill / Card • Opacity</span>
+          </button>
         </div>
 
         <div class="settings-section">
@@ -660,9 +716,9 @@
     </section>
   </div>
 
-  <script src="firebase-config.js?v=36"></script>
-  <script src="leaderboard.js?v=36"></script>
-  <script src="audio.js?v=36"></script>
-  <script src="game.js?v=36"></script>
+  <script src="firebase-config.js?v=37"></script>
+  <script src="leaderboard.js?v=37"></script>
+  <script src="audio.js?v=37"></script>
+  <script src="game.js?v=37"></script>
 </body>
 </html>

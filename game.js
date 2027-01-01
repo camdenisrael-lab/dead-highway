@@ -163,6 +163,22 @@
   const admPerkDraftBtn = document.getElementById("adm-perk-draft");
   const admClearZombiesBtn = document.getElementById("adm-clear-zombies");
 
+  // User Customizable HUD & Rocket Button Editor elements
+  const btnOpenHudEditor = document.getElementById("btn-open-hud-editor");
+  const hudLayoutSummaryEl = document.getElementById("hud-layout-summary");
+  const hudEditorDockEl = document.getElementById("hud-editor-dock");
+  const hedTabButtons = Array.from(document.querySelectorAll(".hed-tab-btn"));
+  const hedRocketOptionsEl = document.getElementById("hed-rocket-options");
+  const hedStyleButtons = Array.from(document.querySelectorAll(".hed-pill-btn"));
+  const hedPresetButtons = Array.from(document.querySelectorAll(".hed-preset-btn"));
+  const hedSizeSlider = document.getElementById("hed-size-slider");
+  const hedSizeValEl = document.getElementById("hed-size-val");
+  const hedOpacitySlider = document.getElementById("hed-opacity-slider");
+  const hedOpacityValEl = document.getElementById("hed-opacity-val");
+  const hedToggleVisBtn = document.getElementById("hed-toggle-vis");
+  const btnHedReset = document.getElementById("btn-hed-reset");
+  const btnHedDone = document.getElementById("btn-hed-done");
+
   const ADMIN_PASSCODE = "3445";
 
   const sound = new window.SoundEngine();
@@ -175,6 +191,7 @@
   const STORAGE_UI_DENSITY_KEY = "dead_highway_ui_density_v1";
   const STORAGE_BADGES_KEY = "dead_highway_badges_v1";
   const STORAGE_DAILY_BEST_KEY = "dead_highway_daily_best_v1";
+  const STORAGE_HUD_LAYOUT_KEY = "dead_highway_hud_layout_v1";
 
   const PERK_DEFS = [
     {
@@ -906,6 +923,9 @@
     if (state.player && state.mode === "playing") {
       syncUpgradeStackUI();
     }
+    if (typeof applyHudLayout === "function") {
+      applyHudLayout();
+    }
   }
 
   function laneCenter(laneIndex) {
@@ -1467,11 +1487,287 @@
     syncDeviceProfileUI();
   }
 
+  function defaultHudLayout() {
+    return {
+      rocket: {
+        customPos: false,
+        xPct: 86,
+        yPct: 86,
+        scale: 1.0,
+        opacity: 1.0,
+        style: "card", // "card" | "round" | "pill"
+        onlyWhenLoaded: false,
+      },
+      stack: {
+        customPos: false,
+        xPct: 22,
+        yPct: 86,
+        scale: 1.0,
+        opacity: 1.0,
+        hidden: false,
+      },
+    };
+  }
+
+  function loadHudLayout() {
+    const def = defaultHudLayout();
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_HUD_LAYOUT_KEY) || "{}");
+      if (raw && typeof raw === "object") {
+        if (raw.rocket && typeof raw.rocket === "object") {
+          def.rocket.customPos = Boolean(raw.rocket.customPos);
+          if (typeof raw.rocket.xPct === "number") def.rocket.xPct = clamp(raw.rocket.xPct, 2, 98);
+          if (typeof raw.rocket.yPct === "number") def.rocket.yPct = clamp(raw.rocket.yPct, 6, 96);
+          if (typeof raw.rocket.scale === "number") def.rocket.scale = clamp(raw.rocket.scale, 0.65, 1.55);
+          if (typeof raw.rocket.opacity === "number") def.rocket.opacity = clamp(raw.rocket.opacity, 0.35, 1.0);
+          if (raw.rocket.style === "round" || raw.rocket.style === "pill" || raw.rocket.style === "card") {
+            def.rocket.style = raw.rocket.style;
+          }
+          def.rocket.onlyWhenLoaded = Boolean(raw.rocket.onlyWhenLoaded);
+        }
+        if (raw.stack && typeof raw.stack === "object") {
+          def.stack.customPos = Boolean(raw.stack.customPos);
+          if (typeof raw.stack.xPct === "number") def.stack.xPct = clamp(raw.stack.xPct, 2, 98);
+          if (typeof raw.stack.yPct === "number") def.stack.yPct = clamp(raw.stack.yPct, 6, 96);
+          if (typeof raw.stack.scale === "number") def.stack.scale = clamp(raw.stack.scale, 0.65, 1.45);
+          if (typeof raw.stack.opacity === "number") def.stack.opacity = clamp(raw.stack.opacity, 0.35, 1.0);
+          def.stack.hidden = Boolean(raw.stack.hidden);
+        }
+      }
+    } catch (_) {}
+    return def;
+  }
+
+  function saveHudLayout() {
+    try {
+      localStorage.setItem(STORAGE_HUD_LAYOUT_KEY, JSON.stringify(state.hudLayout));
+    } catch (_) {}
+    syncHudLayoutSummary();
+  }
+
+  function syncHudLayoutSummary() {
+    if (!hudLayoutSummaryEl) return;
+    const r = state.hudLayout.rocket;
+    const styleLbl = r.style === "round" ? "Round" : r.style === "pill" ? "Pill" : "Card";
+    const posLbl = r.customPos ? `Custom (${Math.round(r.xPct)}%, ${Math.round(r.yPct)}%)` : "Default Corner";
+    const sizeLbl = `${Math.round(r.scale * 100)}%`;
+    hudLayoutSummaryEl.textContent = `Rocket: ${styleLbl} • ${posLbl} • ${sizeLbl}`;
+  }
+
+  function positionCustomWidget(el, cfg) {
+    if (!el) return;
+    if (!cfg.customPos) {
+      el.style.left = "";
+      el.style.top = "";
+      el.style.right = "";
+      el.style.bottom = "";
+      return;
+    }
+    const vw = view.width || window.innerWidth;
+    const vh = view.height || window.innerHeight;
+    const safeTop = (view.device && view.device.safeTop) || 0;
+    const safeBottom = (view.device && view.device.safeBottom) || 0;
+    const baseW = el.offsetWidth || 120;
+    const baseH = el.offsetHeight || 52;
+    const visHalfW = (baseW * cfg.scale) * 0.5;
+    const visHalfH = (baseH * cfg.scale) * 0.5;
+    const minCx = Math.min(vw * 0.5, visHalfW + 8);
+    const maxCx = Math.max(vw * 0.5, vw - visHalfW - 8);
+    const minCy = Math.min(vh * 0.5, safeTop + visHalfH + 8);
+    const maxCy = Math.max(vh * 0.5, vh - safeBottom - visHalfH - 8);
+    const cx = clamp((cfg.xPct / 100) * vw, minCx, maxCx);
+    const cy = clamp((cfg.yPct / 100) * vh, minCy, maxCy);
+    el.style.left = `${Math.round(cx - baseW * 0.5)}px`;
+    el.style.top = `${Math.round(cy - baseH * 0.5)}px`;
+    el.style.right = "auto";
+    el.style.bottom = "auto";
+  }
+
+  function applyHudLayout() {
+    if (!state || !state.hudLayout) return;
+    const r = state.hudLayout.rocket;
+    const s = state.hudLayout.stack;
+
+    if (rocketWidgetEl) {
+      rocketWidgetEl.dataset.rocketStyle = r.style;
+      rocketWidgetEl.style.setProperty("--rocket-scale", String(r.scale));
+      rocketWidgetEl.style.setProperty("--rocket-opacity", String(r.opacity));
+      const hideWhenEmpty =
+        !state.hudEditing && r.onlyWhenLoaded && (!state.player || state.player.rocketAmmo <= 0);
+      rocketWidgetEl.classList.toggle("rocket-auto-hidden", hideWhenEmpty);
+      positionCustomWidget(rocketWidgetEl, r);
+    }
+
+    if (stackBarEl) {
+      stackBarEl.style.setProperty("--stack-scale", String(s.scale));
+      stackBarEl.style.setProperty("--stack-opacity", String(s.opacity));
+      stackBarEl.classList.toggle("hud-user-hidden", !state.hudEditing && s.hidden);
+      stackBarEl.classList.toggle("hud-edit-preview-hidden", state.hudEditing && s.hidden);
+      positionCustomWidget(stackBarEl, s);
+    }
+    syncHudLayoutSummary();
+  }
+
+  function selectHudEditorTarget(targetKey) {
+    state.hudEditorTarget = targetKey === "stack" ? "stack" : "rocket";
+    hedTabButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-hed-target") === state.hudEditorTarget);
+    });
+    if (rocketWidgetEl) {
+      rocketWidgetEl.classList.toggle("hud-edit-selected", state.hudEditorTarget === "rocket");
+    }
+    if (stackBarEl) {
+      stackBarEl.classList.toggle("hud-edit-selected", state.hudEditorTarget === "stack");
+    }
+    if (hedRocketOptionsEl) {
+      hedRocketOptionsEl.classList.toggle("hidden", state.hudEditorTarget !== "rocket");
+    }
+    syncHudEditorControls();
+  }
+
+  function syncHudEditorControls() {
+    const isRocket = state.hudEditorTarget === "rocket";
+    const cfg = isRocket ? state.hudLayout.rocket : state.hudLayout.stack;
+    if (hedSizeSlider) {
+      hedSizeSlider.min = "65";
+      hedSizeSlider.max = isRocket ? "155" : "135";
+      const pct = Math.round(cfg.scale * 100);
+      hedSizeSlider.value = String(pct);
+      if (hedSizeValEl) hedSizeValEl.textContent = `${pct}%`;
+    }
+    if (hedOpacitySlider) {
+      const opPct = Math.round(cfg.opacity * 100);
+      hedOpacitySlider.value = String(opPct);
+      if (hedOpacityValEl) hedOpacityValEl.textContent = `${opPct}%`;
+    }
+    if (isRocket) {
+      hedStyleButtons.forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-rocket-style") === cfg.style);
+      });
+      if (hedToggleVisBtn) {
+        hedToggleVisBtn.textContent = cfg.onlyWhenLoaded
+          ? "👁️ ONLY SHOW WHEN LOADED: ON"
+          : "👁️ ONLY SHOW WHEN LOADED: OFF";
+        hedToggleVisBtn.classList.toggle("on", cfg.onlyWhenLoaded);
+      }
+    } else if (hedToggleVisBtn) {
+      hedToggleVisBtn.textContent = cfg.hidden
+        ? "👁️ UPGRADE BAR IN GAME: HIDDEN"
+        : "👁️ UPGRADE BAR IN GAME: SHOWN";
+      hedToggleVisBtn.classList.toggle("on", !cfg.hidden);
+    }
+  }
+
+  function openHudEditor() {
+    if (!hudEditorDockEl) return;
+    sound.unlock(true);
+    state.hudEditing = true;
+    document.body.classList.add("hud-editing");
+    overlayPause.classList.add("hidden");
+    overlayStart.classList.add("hidden");
+
+    // Show live HUD & Rocket widget in an active "x2 READY" preview so player sees real combat appearance!
+    hudEl.classList.remove("hidden");
+    if (stackBarEl) {
+      stackBarEl.classList.remove("hidden", "hud-user-hidden");
+      stackBarEl.classList.add("hud-edit-target");
+    }
+    if (rocketWidgetEl) {
+      rocketWidgetEl.classList.remove("hidden", "empty", "rocket-auto-hidden");
+      rocketWidgetEl.classList.add("ready", "hud-edit-target");
+      if (rocketCountEl) rocketCountEl.textContent = "x2";
+      if (rocketStatusEl) rocketStatusEl.textContent = "DRAG TO MOVE • TAP TO SELECT";
+    }
+
+    hudEditorDockEl.classList.remove("hidden", "dragging-away");
+    selectHudEditorTarget("rocket");
+    // Apply layout on next animation frame after display:block so offsetWidth/offsetHeight are accurate
+    applyHudLayout();
+    requestAnimationFrame(applyHudLayout);
+  }
+
+  function closeHudEditor() {
+    if (!state.hudEditing) return;
+    saveHudLayout();
+    state.hudEditing = false;
+    document.body.classList.remove("hud-editing");
+    if (hudEditorDockEl) hudEditorDockEl.classList.add("hidden");
+    if (rocketWidgetEl) {
+      rocketWidgetEl.classList.remove("hud-edit-target", "hud-edit-selected");
+    }
+    if (stackBarEl) {
+      stackBarEl.classList.remove("hud-edit-target", "hud-edit-selected", "hud-edit-preview-hidden");
+    }
+
+    if (state.settingsReturnTo === "start") {
+      hudEl.classList.add("hidden");
+      if (stackBarEl) stackBarEl.classList.add("hidden");
+      if (rocketWidgetEl) rocketWidgetEl.classList.add("hidden");
+    } else if (state.player) {
+      syncHud();
+    }
+    applyHudLayout();
+
+    // Return seamlessly to Settings panel
+    pauseMainView.classList.add("hidden");
+    pauseSettingsView.classList.remove("hidden");
+    overlayPause.classList.remove("hidden");
+  }
+
+  function bindHudEditorDrag(el, targetKey) {
+    if (!el) return;
+    let dragging = false;
+    let dragPointerId = null;
+    let offX = 0;
+    let offY = 0;
+
+    el.addEventListener("pointerdown", (e) => {
+      if (!state.hudEditing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      selectHudEditorTarget(targetKey);
+      dragging = true;
+      dragPointerId = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      const rect = el.getBoundingClientRect();
+      offX = e.clientX - (rect.left + rect.width * 0.5);
+      offY = e.clientY - (rect.top + rect.height * 0.5);
+      if (hudEditorDockEl) hudEditorDockEl.classList.add("dragging-away");
+    });
+
+    el.addEventListener("pointermove", (e) => {
+      if (!dragging || !state.hudEditing || e.pointerId !== dragPointerId) return;
+      e.preventDefault();
+      const vw = view.width || window.innerWidth;
+      const vh = view.height || window.innerHeight;
+      const cx = e.clientX - offX;
+      const cy = e.clientY - offY;
+      const cfg = targetKey === "rocket" ? state.hudLayout.rocket : state.hudLayout.stack;
+      cfg.customPos = true;
+      cfg.xPct = clamp((cx / vw) * 100, 2, 98);
+      cfg.yPct = clamp((cy / vh) * 100, 6, 96);
+      applyHudLayout();
+    });
+
+    const finishDrag = (e) => {
+      if (!dragging || (dragPointerId !== null && e.pointerId !== dragPointerId)) return;
+      dragging = false;
+      dragPointerId = null;
+      if (hudEditorDockEl) hudEditorDockEl.classList.remove("dragging-away");
+      saveHudLayout();
+    };
+    el.addEventListener("pointerup", finishDrag);
+    el.addEventListener("pointercancel", finishDrag);
+  }
+
   // Game State
   const state = {
     mode: "start", // 'start' | 'playing' | 'paused' | 'gameover'
     settingsReturnTo: "pause", // 'pause' | 'start'
     scoresReturnTo: "start", // 'start' | 'pause'
+    hudEditing: false,
+    hudEditorTarget: "rocket",
+    hudLayout: loadHudLayout(),
     difficulty: loadDifficulty(),
     leaderboardTab: loadDifficulty(),
     controlMode: loadControlMode(), // 'drag' (Relative Drag) | 'direct' (Direct Touch-Follow)
@@ -2567,6 +2863,7 @@
     syncPerksHud();
     syncHud();
     syncUpgradeStackUI();
+    applyHudLayout();
   }
 
   function returnToMainMenu() {
@@ -2741,6 +3038,9 @@
       rocketStatusEl.textContent = hasRockets
         ? "ARMED • DOUBLE-TAP OR PRESS R"
         : "RARE DROP • STACKS ROUNDS";
+      if (!state.hudEditing && state.hudLayout && state.hudLayout.rocket) {
+        rocketWidgetEl.classList.toggle("rocket-auto-hidden", state.hudLayout.rocket.onlyWhenLoaded && !hasRockets);
+      }
     }
   }
 
@@ -3892,6 +4192,7 @@
   }
 
   function fireRocket() {
+    if (state.hudEditing) return;
     const p = state.player;
     if (state.mode !== "playing" || !p) return;
     if (p.rocketAmmo <= 0) {
@@ -7462,7 +7763,9 @@
         fireRocket();
       }
     } else if (e.code === "KeyP" || e.code === "Escape") {
-      if (overlayScores && !overlayScores.classList.contains("hidden")) {
+      if (state.hudEditing) {
+        closeHudEditor();
+      } else if (overlayScores && !overlayScores.classList.contains("hidden")) {
         closeScoresModal();
       } else if (overlayDaily && !overlayDaily.classList.contains("hidden")) {
         closeDailyModal();
@@ -7562,8 +7865,100 @@
   if (rocketWidgetEl) {
     rocketWidgetEl.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (state.hudEditing) return;
       fireRocket();
     });
+  }
+
+  // Interactive HUD & Rocket Button Layout Editor bindings
+  bindHudEditorDrag(rocketWidgetEl, "rocket");
+  bindHudEditorDrag(stackBarEl, "stack");
+
+  if (btnOpenHudEditor) {
+    btnOpenHudEditor.addEventListener("click", openHudEditor);
+  }
+  hedTabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectHudEditorTarget(btn.getAttribute("data-hed-target"));
+    });
+  });
+  hedStyleButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const style = btn.getAttribute("data-rocket-style") || "card";
+      state.hudLayout.rocket.style = style;
+      applyHudLayout();
+      requestAnimationFrame(applyHudLayout);
+      syncHudEditorControls();
+      saveHudLayout();
+    });
+  });
+  hedPresetButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = btn.getAttribute("data-rocket-preset");
+      const r = state.hudLayout.rocket;
+      if (preset === "btm-r") {
+        r.customPos = false;
+        r.xPct = 86;
+        r.yPct = 86;
+      } else if (preset === "btm-l") {
+        r.customPos = true;
+        r.xPct = 14;
+        r.yPct = 86;
+      } else if (preset === "mid-l") {
+        r.customPos = true;
+        r.xPct = 12;
+        r.yPct = 58;
+      } else if (preset === "mid-r") {
+        r.customPos = true;
+        r.xPct = 88;
+        r.yPct = 58;
+      }
+      applyHudLayout();
+      saveHudLayout();
+    });
+  });
+  if (hedSizeSlider) {
+    hedSizeSlider.addEventListener("input", () => {
+      const pct = Number(hedSizeSlider.value) || 100;
+      const cfg = state.hudEditorTarget === "rocket" ? state.hudLayout.rocket : state.hudLayout.stack;
+      cfg.scale = pct / 100;
+      if (hedSizeValEl) hedSizeValEl.textContent = `${pct}%`;
+      applyHudLayout();
+      saveHudLayout();
+    });
+  }
+  if (hedOpacitySlider) {
+    hedOpacitySlider.addEventListener("input", () => {
+      const pct = Number(hedOpacitySlider.value) || 100;
+      const cfg = state.hudEditorTarget === "rocket" ? state.hudLayout.rocket : state.hudLayout.stack;
+      cfg.opacity = pct / 100;
+      if (hedOpacityValEl) hedOpacityValEl.textContent = `${pct}%`;
+      applyHudLayout();
+      saveHudLayout();
+    });
+  }
+  if (hedToggleVisBtn) {
+    hedToggleVisBtn.addEventListener("click", () => {
+      if (state.hudEditorTarget === "rocket") {
+        state.hudLayout.rocket.onlyWhenLoaded = !state.hudLayout.rocket.onlyWhenLoaded;
+      } else {
+        state.hudLayout.stack.hidden = !state.hudLayout.stack.hidden;
+      }
+      applyHudLayout();
+      syncHudEditorControls();
+      saveHudLayout();
+    });
+  }
+  if (btnHedReset) {
+    btnHedReset.addEventListener("click", () => {
+      state.hudLayout = defaultHudLayout();
+      applyHudLayout();
+      syncHudEditorControls();
+      saveHudLayout();
+    });
+  }
+  if (btnHedDone) {
+    btnHedDone.addEventListener("click", closeHudEditor);
   }
 
   const endPointer = (e) => {
@@ -7703,6 +8098,7 @@
   setTimeout(resize, 250);
   initAmbientWorld();
   setupSettingsUI();
+  applyHudLayout();
   hudBestEl.textContent = getCurrentBestScore().toLocaleString();
   syncStartBestBadge();
   syncPlayerNameUI();
