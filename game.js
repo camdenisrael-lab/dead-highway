@@ -5230,6 +5230,22 @@
         }
       }
 
+      // Check direct hit against Armored Military Supply Convoys
+      if (!hit) {
+        for (let cIdx = 0; cIdx < state.convoys.length; cIdx++) {
+          const cv = state.convoys[cIdx];
+          if (
+            r.x >= cv.x - cv.w / 2 - r.radius &&
+            r.x <= cv.x + cv.w / 2 + r.radius &&
+            r.y >= cv.y - cv.h / 2 - r.radius &&
+            r.y <= cv.y + cv.h / 2 + r.radius
+          ) {
+            hit = true;
+            break;
+          }
+        }
+      }
+
       // Check direct hit against zombies or Bosses
       if (!hit) {
         for (let zIdx = 0; zIdx < state.zombies.length; zIdx++) {
@@ -5238,6 +5254,17 @@
           const dy = r.y - z.y;
           const hitR = z.radius + r.radius + 6;
           if (dx * dx + dy * dy <= hitR * hitR) {
+            hit = true;
+            break;
+          }
+        }
+      }
+
+      // Check direct hit against Jackknifed 18-Wheeler solid steel trailer & tractor cab (exact OBB!)
+      if (!hit) {
+        for (let hIdx = 0; hIdx < state.roadHazards.length; hIdx++) {
+          const hz = state.roadHazards[hIdx];
+          if (hitTestSemiCircle(hz, r.x, r.y, r.radius + 1)) {
             hit = true;
             break;
           }
@@ -7961,24 +7988,29 @@
     if (e.code === "ArrowDown" || e.code === "KeyS") input.down = false;
   });
 
-  canvas.addEventListener("pointermove", (e) => {
-    if (state.mode !== "playing") return;
-    if (e.pointerType === "touch") {
-      if (!input.touchActive || e.pointerId !== input.touchId) return;
-      input.pointerActive = true;
-      if (state.controlMode === "direct") {
-        const fingerOffset = isCompactPhone() ? 78 : 54;
-        input.pointerX = e.clientX;
-        input.pointerY = e.clientY - fingerOffset;
-      } else {
-        input.pointerX = input.playerStartX + (e.clientX - input.touchStartX) * 1.15;
-        input.pointerY = input.playerStartY + (e.clientY - input.touchStartY) * 1.15;
-      }
-    } else {
-      input.pointerActive = true;
+  // Track active steering finger across the entire window so simultaneous 2nd-finger taps
+  // on the Rocket button (or dragging past a HUD edge) NEVER interrupt steering!
+  window.addEventListener("pointermove", (e) => {
+    if (state.mode !== "playing" || state.hudEditing) return;
+    if (e.pointerType !== "touch") return;
+    if (!input.touchActive || e.pointerId !== input.touchId) return;
+    input.pointerActive = true;
+    if (state.controlMode === "direct") {
+      const fingerOffset = isCompactPhone() ? 78 : 54;
       input.pointerX = e.clientX;
-      input.pointerY = e.clientY;
+      input.pointerY = e.clientY - fingerOffset;
+    } else {
+      input.pointerX = input.playerStartX + (e.clientX - input.touchStartX) * 1.15;
+      input.pointerY = input.playerStartY + (e.clientY - input.touchStartY) * 1.15;
     }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (state.mode !== "playing" || state.hudEditing) return;
+    if (e.pointerType === "touch") return;
+    input.pointerActive = true;
+    input.pointerX = e.clientX;
+    input.pointerY = e.clientY;
   });
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -8036,10 +8068,37 @@
   });
 
   if (rocketWidgetEl) {
-    rocketWidgetEl.addEventListener("click", (e) => {
-      e.stopPropagation();
+    let lastRocketBtnAt = 0;
+    const triggerRocketBtn = (e) => {
       if (state.hudEditing) return;
+      e.stopPropagation();
+      const now = performance.now();
+      if (now - lastRocketBtnAt < 180) return;
+      lastRocketBtnAt = now;
+      sound.unlock(e.pointerType !== "touch");
       fireRocket();
+      try { rocketWidgetEl.blur(); } catch (_) {}
+    };
+    // Fire immediately on touchstart / pointerdown so a 2nd thumb can fire Rockets
+    // instantaneously while Thumb #1 keeps steering on iOS Safari & Android!
+    rocketWidgetEl.addEventListener(
+      "touchstart",
+      (e) => {
+        if (state.hudEditing) return;
+        e.preventDefault();
+        triggerRocketBtn(e);
+      },
+      { passive: false }
+    );
+    rocketWidgetEl.addEventListener("pointerdown", (e) => {
+      if (state.hudEditing) return;
+      e.preventDefault();
+      triggerRocketBtn(e);
+    });
+    // Fallback for keyboard activation (Enter/Space) or accessibility click
+    rocketWidgetEl.addEventListener("click", (e) => {
+      if (state.hudEditing) return;
+      triggerRocketBtn(e);
     });
   }
 
@@ -8180,14 +8239,19 @@
   }
 
   const endPointer = (e) => {
-    input.fireHeld = false;
-    if (input.touchActive && e.pointerId === input.touchId) {
-      input.touchActive = false;
-      input.touchId = null;
-      // In Relative Drag, stop immediately on finger lift; in Direct Follow, finish gliding to the tapped lane!
-      if (state.controlMode !== "direct") {
-        input.pointerActive = false;
+    if (e.pointerType === "touch") {
+      // Only end steering/firing when the primary steering finger lifts — 2nd-finger Rocket taps never interrupt!
+      if (input.touchActive && e.pointerId === input.touchId) {
+        input.touchActive = false;
+        input.touchId = null;
+        input.fireHeld = false;
+        // In Relative Drag, stop immediately on finger lift; in Direct Follow, finish gliding to the tapped lane!
+        if (state.controlMode !== "direct") {
+          input.pointerActive = false;
+        }
       }
+    } else {
+      input.fireHeld = false;
     }
   };
   window.addEventListener("pointerup", endPointer);
