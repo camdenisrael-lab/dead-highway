@@ -2202,7 +2202,7 @@
       admSpawnSemiBtn.addEventListener("click", () => {
         if (!state.admin.unlocked || state.mode !== "playing") return;
         markAdminTainted();
-        spawnJackknifedSemi();
+        spawnJackknifedSemi(true);
       });
     }
 
@@ -3337,9 +3337,111 @@
   }
 
   // ==================== ROAD HAZARDS, MILITARY CONVOY & A-10 AIRSTRIKE ====================
-  function spawnJackknifedSemi() {
-    // Blocks either left 2 lanes or right 2 lanes for dramatic highway lane-weaving!
-    const isLeft = gameRandom() < 0.5;
+  // Shared exact geometry for the articulated Jackknifed 18-Wheeler (used by BOTH drawing & OBB collision!)
+  function getSemiLayout(hz) {
+    const dir = hz.isLeft ? 1 : -1;
+    const trL = clamp(hz.w - 38, 118, 204);
+    const trW = clamp(hz.w * 0.21, 38, 46);
+    const trCx = -10;
+    const trCy = -22;
+    const trAng = 0.14; // ~8 deg diagonal across 2 lanes
+    const trCos = Math.cos(trAng);
+    const trSin = Math.sin(trAng);
+    const pivotX = trCx + trCos * (trL * 0.5 - 12);
+    const pivotY = trCy + trSin * (trL * 0.5 - 12) + 8;
+    const cabAng = 1.96; // ~112 deg sharp jackknife fold toward south-southwest
+    const cabScale = clamp(hz.w / 225, 0.82, 1.0);
+    return { dir, trL, trW, trCx, trCy, trAng, trCos, trSin, pivotX, pivotY, cabAng, cabScale };
+  }
+
+  // Exact circle-vs-oriented-box test against ONLY the solid steel trailer & crimson tractor cab
+  function hitTestSemiCircle(hz, wx, wy, radius) {
+    // Fast broadphase rejection
+    if (Math.abs(wx - hz.x) > hz.w * 0.65 + radius || Math.abs(wy - hz.y) > hz.h * 0.72 + radius) {
+      return false;
+    }
+    const L = getSemiLayout(hz);
+    const lx = (wx - hz.x) * L.dir;
+    const ly = wy - hz.y;
+
+    // 1. Oriented 53-ft Freight Trailer box ([-trL/2, trL/2] x [-trW/2, trW/2])
+    const tdx = lx - L.trCx;
+    const tdy = ly - L.trCy;
+    const trx = tdx * L.trCos + tdy * L.trSin;
+    const try_ = -tdx * L.trSin + tdy * L.trCos;
+    const tHw = L.trL * 0.5 - 1;
+    const tHh = L.trW * 0.5 - 1;
+    const tcx = clamp(trx, -tHw, tHw);
+    const tcy = clamp(try_, -tHh, tHh);
+    const td2 = (trx - tcx) * (trx - tcx) + (try_ - tcy) * (try_ - tcy);
+    if (td2 <= radius * radius) return true;
+
+    // 2. Oriented Long-Nose Tractor Cab box (x in [-11, 65], y in [-15, 15] in cab-local space)
+    const cCos = Math.cos(L.cabAng);
+    const cSin = Math.sin(L.cabAng);
+    const cdx = lx - L.pivotX;
+    const cdy = ly - L.pivotY;
+    const crx = (cdx * cCos + cdy * cSin) / L.cabScale;
+    const cry = (-cdx * cSin + cdy * cCos) / L.cabScale;
+    const ccx = clamp(crx, -11, 65);
+    const ccy = clamp(cry, -15, 15);
+    const scaledR = radius / L.cabScale;
+    const cd2 = (crx - ccx) * (crx - ccx) + (cry - ccy) * (cry - ccy);
+    return cd2 <= scaledR * scaledR;
+  }
+
+  // Returns highway lane indices NOT blocked by any active Semi-Truck corridor at yRef
+  function getSemiOpenLanes(yRef, padNorth, padSouth) {
+    const all = [];
+    for (let l = 0; l < view.laneCount; l++) all.push(l);
+    if (state.roadHazards.length === 0) return all;
+
+    const blocked = new Set();
+    const halfCount = Math.floor(view.laneCount / 2);
+    for (const hz of state.roadHazards) {
+      // Upgrades travel slightly faster than semis, so also keep lanes behind a high-screen semi clear!
+      const inVertCorridor =
+        yRef <= hz.y + padSouth &&
+        (yRef >= hz.y - padNorth || (yRef < hz.y && hz.y < view.height * 0.72));
+      if (!inVertCorridor) continue;
+      if (hz.isLeft) {
+        for (let l = 0; l < halfCount; l++) blocked.add(l);
+      } else {
+        for (let l = halfCount; l < view.laneCount; l++) blocked.add(l);
+      }
+    }
+    const open = all.filter((l) => !blocked.has(l));
+    return open.length > 0 ? open : all;
+  }
+
+  function isSideClearForSemi(isLeft) {
+    const roadMid = view.roadLeft + view.roadWidth * 0.5;
+    for (const u of state.upgrades) {
+      if (u.y > 295) continue;
+      const uOnLeft = u.x < roadMid;
+      if (uOnLeft === isLeft) return false;
+    }
+    for (const cv of state.convoys) {
+      if (cv.y > 260) continue;
+      const cvOnLeft = cv.x < roadMid;
+      if (cvOnLeft === isLeft) return false;
+    }
+    return true;
+  }
+
+  function spawnJackknifedSemi(forceSpawn) {
+    // Blocks either left 2 lanes or right 2 lanes; avoids spawning on top of existing loot/blockades/convoys!
+    let isLeft = gameRandom() < 0.5;
+    if (!forceSpawn) {
+      const prefClear = isSideClearForSemi(isLeft);
+      const altClear = isSideClearForSemi(!isLeft);
+      if (!prefClear && altClear) {
+        isLeft = !isLeft;
+      } else if (!prefClear && !altClear) {
+        // Both sides currently have upgrades/barricades near top — defer briefly so nothing overlaps!
+        return false;
+      }
+    }
     const blockW = Math.min(view.roadWidth * 0.48, view.laneWidth * 1.92);
     const x = isLeft
       ? view.roadLeft + blockW * 0.5 + 4
@@ -3353,12 +3455,21 @@
       speed: 86 + Math.min(24, (state.wave - 1) * 2.8),
       smokeTimer: 0,
     });
+    // Give newly spawned semi clean vertical separation from upcoming upgrade spawns
+    state.upgradeSpawnTimer = Math.max(state.upgradeSpawnTimer, 2.2);
     sound.playBossWarning();
     showAlert(isLeft ? "🚛 JACKKNIFED SEMI LEFT — MERGE RIGHT!" : "🚛 JACKKNIFED SEMI RIGHT — MERGE LEFT!", true, 2.3);
+    return true;
   }
 
   function spawnMilitaryConvoy() {
-    const lane = randInt(0, view.laneCount - 1);
+    const openLanes = getSemiOpenLanes(-110, 260, 260);
+    const cleanLanes = openLanes.filter((l) => {
+      const cx = laneCenter(l);
+      return !state.upgrades.some((u) => u.y < 190 && Math.abs(u.x - cx) < view.laneWidth * 0.65);
+    });
+    const pool = cleanLanes.length > 0 ? cleanLanes : openLanes;
+    const lane = pool[randInt(0, pool.length - 1)];
     const baseDps = Math.max(55, getBaseSquadDpsEstimate());
     const hp = Math.max(120, Math.round((baseDps * 2.1 * getDiff().blockadeHp) / 10) * 10);
     state.convoys.push({
@@ -3403,7 +3514,8 @@
   }
 
   function spawnFuelBarrel(forcePair) {
-    const laneA = randInt(0, view.laneCount - 1);
+    const openLanes = getSemiOpenLanes(-45, 200, 180);
+    const laneA = openLanes[randInt(0, openLanes.length - 1)];
     const makeOne = (lane, yOff) => {
       const hp = Math.max(24, Math.round(24 + state.wave * 6));
       state.barrels.push({
@@ -3421,8 +3533,11 @@
     };
     makeOne(laneA, 0);
     if (forcePair || Math.random() < 0.34) {
-      const laneB = clamp(laneA + (Math.random() < 0.5 ? -1 : 1), 0, view.laneCount - 1);
-      if (laneB !== laneA) makeOne(laneB, rand(18, 42));
+      const candidates = openLanes.filter((l) => l !== laneA);
+      if (candidates.length > 0) {
+        const laneB = candidates[randInt(0, candidates.length - 1)];
+        makeOne(laneB, rand(18, 42));
+      }
     }
   }
 
@@ -3653,6 +3768,16 @@
   }
 
   function spawnSingleUpgrade(lane, forceBlockade, forceKind, yStart, allowRocket) {
+    const yVal = yStart !== undefined ? yStart : -75;
+    // Never trap a loot crate or blockade inside, immediately behind, or immediately in front of a semi-truck!
+    const openLanes = getSemiOpenLanes(yVal, 210, 210);
+    if (openLanes.length > 0 && openLanes.indexOf(lane) === -1) {
+      lane = openLanes.reduce(
+        (best, l) => (Math.abs(l - lane) < Math.abs(best - lane) ? l : best),
+        openLanes[0]
+      );
+    }
+
     const diff = getDiff();
     const hasBlockade =
       forceBlockade !== undefined ? forceBlockade : Math.random() < (state.wave === 1 ? 0.58 : 0.68);
@@ -3677,7 +3802,7 @@
     state.upgrades.push({
       lane,
       x: laneCenter(lane),
-      y: yStart !== undefined ? yStart : -75,
+      y: yVal,
       radius: 23,
       speed: 94 + Math.min(34, (state.wave - 1) * 4),
       kind: spec.kind,
@@ -3695,17 +3820,24 @@
 
   function spawnUpgradeEvent() {
     state.upgradeEventCount += 1;
-    // Every 3rd upgrade event from Wave 2+ spawns a full-width Side-by-Side Choice Barricade!
+    const semiOnHighway = state.roadHazards.length > 0;
+    // Every 3rd upgrade event from Wave 2+ spawns a full-width Choice Barricade — defer if a semi is active!
     if (state.wave >= 2 && state.upgradeEventCount % 3 === 0) {
-      spawnChoiceBarricade();
-      return;
+      if (!semiOnHighway) {
+        spawnChoiceBarricade();
+        return;
+      }
+      // Keep the Choice Barricade queued for the next clear upgrade cycle
+      state.upgradeEventCount -= 1;
     }
 
-    const splitChoice = state.wave >= 2 && Math.random() < 0.35;
-    const laneA = randInt(0, view.laneCount - 1);
+    const openLanes = getSemiOpenLanes(-75, 220, 220);
+    const splitChoice = state.wave >= 2 && Math.random() < 0.35 && openLanes.length >= 2;
+    const laneA = openLanes[randInt(0, openLanes.length - 1)];
 
     if (splitChoice) {
-      const laneB = (laneA + randInt(1, view.laneCount - 1)) % view.laneCount;
+      const others = openLanes.filter((l) => l !== laneA);
+      const laneB = others[randInt(0, others.length - 1)];
       const kindA = spawnSingleUpgrade(laneA, true, undefined, undefined, true);
       // Never spawn two rare rockets at once
       spawnSingleUpgrade(laneB, Math.random() < 0.45, undefined, undefined, kindA !== "rocket");
@@ -4265,8 +4397,8 @@
       if (state.wave >= 3) {
         state.hazardSpawnTimer -= dt;
         if (state.hazardSpawnTimer <= 0 && state.roadHazards.length === 0) {
-          spawnJackknifedSemi();
-          state.hazardSpawnTimer = rand(18, 28);
+          const spawned = spawnJackknifedSemi(false);
+          state.hazardSpawnTimer = spawned ? rand(18, 28) : 2.8;
         }
       }
 
@@ -4364,11 +4496,15 @@
       hz.smokeTimer -= dt;
       if (hz.smokeTimer <= 0 && hz.y > -60 && hz.y < view.height) {
         hz.smokeTimer = 0.08;
+        // Emit fire sparks & smoke directly from the burning engine hood of the tractor cab
+        const L = getSemiLayout(hz);
+        const hoodX = hz.x + L.dir * (L.pivotX + Math.cos(L.cabAng) * 51 * L.cabScale);
+        const hoodY = hz.y + L.pivotY + Math.sin(L.cabAng) * 51 * L.cabScale;
         state.particles.push({
-          x: hz.x + rand(-hz.w * 0.35, hz.w * 0.35),
-          y: hz.y + rand(-hz.h * 0.3, hz.h * 0.3),
+          x: hoodX + rand(-8, 8),
+          y: hoodY + rand(-6, 6),
           vx: rand(-22, 22),
-          vy: rand(-45, -12),
+          vy: rand(-48, -14),
           size: rand(6, 12),
           color: Math.random() < 0.45 ? "#f97316" : "rgba(60, 58, 55, 0.72)",
           life: rand(0.28, 0.55),
@@ -4376,9 +4512,8 @@
           gravity: 0,
         });
       }
-      const nearX = clamp(p.x, hz.x - hz.w / 2, hz.x + hz.w / 2);
-      const nearY = clamp(p.y, hz.y - hz.h / 2, hz.y + hz.h / 2);
-      if (Math.hypot(p.x - nearX, p.y - nearY) <= p.coreRadius + 2) {
+      // Exact oriented trailer + tractor cab collision (with 2px player forgiveness — no invisible box corners!)
+      if (hitTestSemiCircle(hz, p.x, p.y, Math.max(8, p.coreRadius - 2))) {
         damagePlayer(30, "Slammed into a burning jackknifed semi-truck!", false);
       }
       if (hz.y > view.height + 160) state.roadHazards.splice(i, 1);
@@ -4475,26 +4610,7 @@
         continue;
       }
 
-      // 1c. Check collision with Jackknifed Semi-Trucks (blocks bullets with steel sparks!)
-      for (let hIdx = 0; hIdx < state.roadHazards.length; hIdx++) {
-        const hz = state.roadHazards[hIdx];
-        if (
-          b.x >= hz.x - hz.w / 2 &&
-          b.x <= hz.x + hz.w / 2 &&
-          b.y >= hz.y - hz.h / 2 &&
-          b.y <= hz.y + hz.h / 2
-        ) {
-          spawnBurst(b.x, b.y, "#fde047", 3, 120);
-          consumed = true;
-          break;
-        }
-      }
-      if (consumed) {
-        state.bullets.splice(i, 1);
-        continue;
-      }
-
-      // 1d. Check collision with Armored Military Supply Convoys (shoot open for loot shower!)
+      // 1c. Check collision with Armored Military Supply Convoys (shoot open for loot shower!)
       for (const cv of state.convoys.slice()) {
         if (!cv || state.convoys.indexOf(cv) === -1) continue;
         if (
@@ -4521,7 +4637,7 @@
         continue;
       }
 
-      // 2. Check collision with zombies (snapshot keeps piercing bullets & Ricochet safe when Bloaters explode!)
+      // 2. Check collision with zombies BEFORE the semi-truck so zombies in front of or beside the truck are always hittable!
       for (const z of state.zombies.slice()) {
         if (!z || z.hp <= 0 || state.zombies.indexOf(z) === -1) continue;
         if (!z.id) z.id = nextZombieId++;
@@ -4562,6 +4678,21 @@
             consumed = true;
             break;
           }
+        }
+      }
+
+      if (consumed) {
+        state.bullets.splice(i, 1);
+        continue;
+      }
+
+      // 3. Check collision with Jackknifed Semi-Truck solid steel trailer & cab (exact OBB silhouette!)
+      for (let hIdx = 0; hIdx < state.roadHazards.length; hIdx++) {
+        const hz = state.roadHazards[hIdx];
+        if (hitTestSemiCircle(hz, b.x, b.y, 1.5)) {
+          spawnBurst(b.x, b.y, "#fde047", 3, 120);
+          consumed = true;
+          break;
         }
       }
 
@@ -4930,6 +5061,16 @@
       if (z.y > view.height * 0.28 && z.y < p.y + 8) {
         const dx = p.x - z.x;
         z.x += Math.sign(dx) * Math.min(Math.abs(dx), z.steerStrength * dt);
+      }
+      // Smoothly funnel non-boss zombies around jackknifed semi-trucks into the open lanes
+      if (!z.isBoss && state.roadHazards.length > 0) {
+        for (const hz of state.roadHazards) {
+          if (hitTestSemiCircle(hz, z.x, z.y, z.radius * 0.75) && z.y < hz.y + 42) {
+            const pushDir = hz.isLeft ? 1 : -1;
+            z.x += pushDir * Math.max(175, z.speed * 1.45) * dt;
+            z.y -= moveSpeed * 0.55 * dt;
+          }
+        }
       }
       z.x = clamp(z.x, view.roadLeft + z.radius + 6, view.roadRight - z.radius - 6);
 
@@ -6555,22 +6696,7 @@
       ctx.translate(hz.x, hz.y);
       const hw = hz.w * 0.5;
       const hh = hz.h * 0.5;
-      const dir = hz.isLeft ? 1 : -1;
-
-      // Realistic proportions scaled cleanly across phone (170px) and desktop (245px) widths
-      const trL = clamp(hz.w - 38, 118, 204);
-      const trW = clamp(hz.w * 0.21, 38, 46);
-      const trCx = -10;
-      const trCy = -22;
-      const trAng = 0.14; // ~8 deg diagonal across 2 lanes
-      const trCos = Math.cos(trAng);
-      const trSin = Math.sin(trAng);
-
-      // Fifth-wheel pivot near front end of trailer
-      const pivotX = trCx + trCos * (trL * 0.5 - 12);
-      const pivotY = trCy + trSin * (trL * 0.5 - 12) + 8;
-      const cabAng = 1.96; // ~112 deg sharp jackknife fold toward south-southwest
-      const cabScale = clamp(hz.w / 225, 0.82, 1.0);
+      const { dir, trL, trW, trCx, trCy, trAng, trCos, trSin, pivotX, pivotY, cabAng, cabScale } = getSemiLayout(hz);
 
       // Draw vehicle geometry in canonical left-blocking orientation, mirrored when blocking right lanes
       ctx.save();
